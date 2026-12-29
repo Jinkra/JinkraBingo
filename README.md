@@ -269,6 +269,9 @@ autobingo bingo_world start
 
 ## 许可证
 
-[GPL-3.0](LICENSE)，和 BingoReloaded 相同。原插件版权归 Steaf23 及其贡献者所有，这个版本由 Jinkra 修改，卡片资源来自 Happy。
+[GPL-3.0](LICENSE)，和 BingoReloaded 相同
+原插件版权归 Steaf23 及其贡献者所有
+本二次开发版本由 Jinkra 开发
+卡片资源来自 Happy和Jinkra
 
 页面里的图是按插件的真实数据画的预览，字体和游戏里略有不同。

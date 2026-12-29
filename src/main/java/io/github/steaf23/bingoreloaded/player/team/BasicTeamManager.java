@@ -12,6 +12,7 @@ import io.github.steaf23.bingoreloaded.placeholder.BingoPlaceholderFormatter;
 import io.github.steaf23.bingoreloaded.player.BingoParticipant;
 import io.github.steaf23.bingoreloaded.player.BingoPlayer;
 import io.github.steaf23.bingoreloaded.slatt.SlattBroadcasters;
+import io.github.steaf23.bingoreloaded.slatt.SlattUi;
 import io.github.steaf23.playerdisplay.util.ConsoleMessenger;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -341,6 +342,7 @@ public class BasicTeamManager implements TeamManager {
         } else if (this.session.isRunning()) {
             event.getPlayer().setGameMode(GameMode.SPECTATOR);
             BingoMessage.SPECTATOR_JOIN.sendToAudience(event.getPlayer());
+            event.getPlayer().sendMessage(SlattUi.text("想参加这一局，可以请裁判让你中途加入。", SlattUi.MUTED));
         } else {
             this.addMemberToTeam(new BingoPlayer(event.getPlayer(), this.session), "auto");
         }

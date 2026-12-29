@@ -7,8 +7,8 @@ import io.github.steaf23.bingoreloaded.player.BingoPlayer;
 import io.github.steaf23.bingoreloaded.player.team.BingoTeam;
 import io.github.steaf23.bingoreloaded.player.team.TeamManager;
 import io.papermc.paper.event.player.AsyncChatEvent;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
@@ -24,7 +24,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public class TeamChatCommand implements Listener, TabExecutor {
-    private final List<BingoPlayer> enabledPlayers = new ArrayList<>();
+    private final List<BingoPlayer> enabledPlayers = new CopyOnWriteArrayList<>();
     private final Function<Player, BingoSession> sessionResolver;
 
     public TeamChatCommand(Function<Player, BingoSession> sessionResolver) {
@@ -88,7 +88,7 @@ public class TeamChatCommand implements Listener, TabExecutor {
             }
         }
 
-        return false;
+        return true;
     }
 
     @Nullable

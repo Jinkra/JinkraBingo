@@ -3,116 +3,79 @@ package io.github.steaf23.bingoreloaded.slatt;
 import io.github.steaf23.bingoreloaded.gameloop.BingoSession;
 import io.github.steaf23.bingoreloaded.player.BingoParticipant;
 import io.github.steaf23.bingoreloaded.player.team.BingoTeam;
-import io.github.steaf23.playerdisplay.inventory.BasicMenu;
 import io.github.steaf23.playerdisplay.inventory.MenuBoard;
 import io.github.steaf23.playerdisplay.inventory.item.ItemTemplate;
-import java.util.ArrayList;
-import java.util.Iterator;
+import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.TextComponent;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
-public class SlattTeamInfoMenu extends BasicMenu {
+/** 队伍与跟拍：每队一行，旗帜打开队伍卡片，头像用来跟拍。 */
+public class SlattTeamInfoMenu extends SlattMenu {
     private final BingoSession session;
 
     public SlattTeamInfoMenu(MenuBoard menuBoard, BingoSession session) {
-        super(menuBoard, Component.text("队伍信息与快捷传送"), 6);
+        super(menuBoard, "队伍与跟拍", 6);
         this.session = session;
-        this.build();
     }
 
-    private void build() {
-        List<BingoTeam> teams = new ArrayList<>();
-        this.session.teamManager.getActiveTeams().getTeams().forEach(teams::add);
-        int row = 0;
-
-        for (BingoTeam team : teams) {
-            if (row >= 5) {
-                break;
-            }
-
-            SlattScoring scoring = this.session.getScoring();
-            int points = scoring != null ? scoring.getPoints(team) : team.getCompleteCount();
-            this.addItem(
-                new ItemTemplate(
-                    0,
-                    row,
-                    Material.WHITE_BANNER,
-                    team.getColoredName().decorate(TextDecoration.BOLD),
-                    Component.text("成员 " + team.getMembers().size() + " 人").color(NamedTextColor.GRAY),
-                    Component.text("当前 " + points + " 分").color(NamedTextColor.GOLD)
-                )
-            );
-            int col = 1;
-            Iterator var8 = team.getMembers().iterator();
-
-            while (true) {
-                if (var8.hasNext()) {
-                    BingoParticipant member = (BingoParticipant)var8.next();
-                    if (col < 9) {
-                        this.addMemberEntry(col, row, team, member);
-                        col++;
-                        continue;
-                    }
-                }
-
-                row++;
-                break;
-            }
-        }
-
+    @Override
+    protected void draw() {
+        this.backButton(49);
+        List<BingoTeam> teams = SlattStandings.ranked(this.session);
         if (teams.isEmpty()) {
-            this.addItem(new ItemTemplate(22, Material.BARRIER, Component.text("当前没有队伍").color(NamedTextColor.RED)));
+            this.addItem(SlattUi.button(22, Material.CLOCK, "现在没有队伍", SlattUi.text("有人加入后会显示在这里", SlattUi.MUTED)));
+            return;
         }
 
-        this.addAction(
-            new ItemTemplate(49, Material.ARROW, Component.text("返回控制台").color(NamedTextColor.GRAY)),
-            args -> new SlattConsoleMenu(this.getMenuBoard(), this.session).open(args.player())
-        );
+        for (int row = 0; row < Math.min(5, teams.size()); row++) {
+            BingoTeam team = teams.get(row);
+            boolean hasCard = team.getCard().isPresent();
+            ItemTemplate banner = new ItemTemplate(
+                0,
+                row,
+                SlattUi.dyed(team.getColor(), "BANNER"),
+                team.getColoredName(),
+                SlattUi.field("得分", SlattStandings.scoreText(this.session, team)),
+                SlattUi.field("成员", team.getMembers().size() + " 人"),
+                hasCard ? SlattUi.hint("点击查看这队的卡片") : SlattUi.none("开局后可以查看卡片")
+            );
+            this.addAction(banner, args -> team.getCard().ifPresent(card -> card.showInventory((Player)args.player())));
+            List<BingoParticipant> members = team.getMembers().stream().sorted(Comparator.comparing(BingoParticipant::getName)).limit(8L).toList();
+
+            for (int i = 0; i < members.size(); i++) {
+                this.addMember(row * 9 + 1 + i, team, members.get(i));
+            }
+        }
     }
 
-    private void addMemberEntry(int col, int row, BingoTeam team, BingoParticipant member) {
+    private void addMember(int slot, BingoTeam team, BingoParticipant member) {
         Player online = member.sessionPlayer().orElse(null);
-        String name = member.getName();
         if (online == null) {
-            this.addItem(
-                new ItemTemplate(
-                    col,
-                    row,
-                    Material.GRAY_DYE,
-                    Component.text(name).color(NamedTextColor.DARK_GRAY),
-                    team.getColoredName(),
-                    Component.text("离线，无法传送").color(NamedTextColor.DARK_GRAY)
-                )
-            );
-        } else {
-            this.addAction(
-                new ItemTemplate(
-                    col,
-                    row,
-                    Material.PLAYER_HEAD,
-                    Component.text(name).color(NamedTextColor.WHITE),
-                    team.getColoredName(),
-                    Component.text("点击传送到该玩家").color(NamedTextColor.GRAY)
-                ),
-                args -> {
-                    if (args.player() instanceof Player viewer) {
-                        viewer.teleport(online);
-                        viewer.sendMessage(
-                            ((TextComponent)((TextComponent)((TextComponent)((TextComponent)Component.text("已传送到 ").color(NamedTextColor.GRAY))
-                                            .append(Component.text(name).color(NamedTextColor.WHITE)))
-                                        .append(Component.text(" (").color(NamedTextColor.GRAY)))
-                                    .append(team.getColoredName()))
-                                .append(Component.text(")").color(NamedTextColor.GRAY))
-                        );
-                        this.close(viewer);
-                    }
-                }
-            );
+            this.addItem(SlattUi.head(slot, null, member.getId(), member.getName(), SlattUi.text(member.getName(), SlattUi.MUTED), SlattUi.teamName(team), SlattUi.none("不在线")));
+            return;
         }
+
+        UUID id = online.getUniqueId();
+        Component health = online.isDead() ? SlattUi.text("等待复活", SlattUi.BAD) : SlattUi.text("❤ " + (int)Math.ceil(online.getHealth()), SlattUi.BAD);
+        this.addAction(
+            SlattUi.head(
+                slot,
+                online,
+                SlattUi.bold(member.getName(), team.getColor()),
+                SlattUi.field("血量", health),
+                SlattUi.field("位置", SlattUi.place(online.getLocation())),
+                SlattUi.field("完成", member.getAmountOfTaskCompleted() + " 项"),
+                SlattUi.hint("左键传送过去"),
+                SlattUi.hint("右键看第一人称")
+            ),
+            args -> {
+                Player player = (Player)args.player();
+                this.getMenuBoard().closeAll(player);
+                SlattCamera.follow(player, id, args.clickType().isRightClick());
+            }
+        );
     }
 }

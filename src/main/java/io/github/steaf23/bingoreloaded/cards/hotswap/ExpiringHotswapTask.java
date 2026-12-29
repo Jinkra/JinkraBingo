@@ -70,6 +70,11 @@ public class ExpiringHotswapTask implements HotswapTaskHolder {
     }
 
     @Override
+    public float getTimeLeft() {
+        return (float)this.currentTime / Math.max(1, this.recovering ? this.recoveryTime : this.expirationTimeSeconds);
+    }
+
+    @Override
     public GameTask getTask() {
         return this.task;
     }

@@ -6,7 +6,8 @@ if (-not (Test-Path "$Jdk\bin\javac.exe")) { throw '找不到 JDK，请用 -Jdk 
 $paper = @(Get-ChildItem "$Server\versions" -Recurse -Filter 'paper-*.jar') | Select-Object -First 1
 if (-not $paper) { throw '找不到 versions\...\paper-*.jar，请用 -Server 指定启动过一次的 Paper 1.21.4 服务端' }
 $need = foreach ($n in 'packetevents-spigot-*.jar', 'PlaceholderAPI-*.jar') { $f = Get-ChildItem "$Server\plugins" -Filter $n | Select-Object -First 1; if (-not $f) { throw "plugins 里缺少 $n" }; $f.FullName }
-$cp = @("$PSScriptRoot\libs\bundled.jar", "$PSScriptRoot\libs\annotations-20.1.0.jar", $paper.FullName) + $need + @(Get-ChildItem "$Server\libraries" -Recurse -Filter *.jar | ForEach-Object FullName)
+# 插件要排在服务端的库后面：packetevents 自带旧版 adventure
+$cp = @("$PSScriptRoot\libs\bundled.jar", "$PSScriptRoot\libs\annotations-20.1.0.jar", $paper.FullName) + @(Get-ChildItem "$Server\libraries" -Recurse -Filter *.jar | ForEach-Object FullName) + $need
 $version = ([regex]'(?m)^version:\s*(\S+)').Match([IO.File]::ReadAllText("$PSScriptRoot\src\main\resources\plugin.yml")).Groups[1].Value
 $tmp = "$PSScriptRoot\.build"; if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
 [void](New-Item -ItemType Directory "$tmp\out", "$PSScriptRoot\dist" -Force)

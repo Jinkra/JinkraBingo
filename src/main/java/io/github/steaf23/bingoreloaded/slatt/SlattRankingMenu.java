@@ -3,77 +3,69 @@ package io.github.steaf23.bingoreloaded.slatt;
 import io.github.steaf23.bingoreloaded.gameloop.BingoSession;
 import io.github.steaf23.bingoreloaded.player.BingoParticipant;
 import io.github.steaf23.bingoreloaded.player.team.BingoTeam;
-import io.github.steaf23.playerdisplay.inventory.BasicMenu;
 import io.github.steaf23.playerdisplay.inventory.MenuBoard;
 import io.github.steaf23.playerdisplay.inventory.item.ItemTemplate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.TextComponent;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 
-public class SlattRankingMenu extends BasicMenu {
-    private static final Material[] MEDALS = new Material[]{Material.GOLD_INGOT, Material.IRON_INGOT, Material.COPPER_INGOT, Material.COAL};
+/** 实时排行：每队一行，中间六格是进度条。 */
+public class SlattRankingMenu extends SlattMenu {
+    private static final int BAR_CELLS = 6;
     private final BingoSession session;
 
     public SlattRankingMenu(MenuBoard menuBoard, BingoSession session) {
-        super(menuBoard, Component.text("实时排行"), 4);
+        super(menuBoard, "实时排行", 6);
         this.session = session;
-        this.build();
     }
 
-    private void build() {
-        SlattScoring scoring = this.session.getScoring();
-        List<BingoTeam> teams = new ArrayList<>();
-        this.session.teamManager.getActiveTeams().getTeams().forEach(teams::add);
-        if (scoring == null) {
-            this.addItem(
-                new ItemTemplate(
-                    13, Material.BARRIER, Component.text("当前对局未启用积分制").color(NamedTextColor.RED), Component.text("积分制只在普通模式下生效").color(NamedTextColor.GRAY)
-                )
-            );
-            this.addBackButton();
-        } else {
-            List<BingoTeam> ranked = scoring.sortedByPoints(teams);
-            int slot = 10;
-            int rank = 1;
+    @Override
+    protected void draw() {
+        this.backButton(49);
+        if (SlattStandings.game(this.session) == null) {
+            this.addItem(SlattUi.button(22, Material.CLOCK, "对局还没开始", SlattUi.text("开局后这里会显示实时名次", SlattUi.MUTED)));
+            return;
+        }
 
-            for (BingoTeam team : ranked) {
-                if (rank > 4) {
-                    break;
-                }
+        int goal = SlattStandings.goal(this.session);
+        this.addItem(SlattUi.button(4, Material.GOLDEN_HELMET, "实时排行", SlattUi.field("目标", SlattRules.goal(SlattStandings.settings(this.session)))));
+        List<BingoTeam> ranked = SlattStandings.ranked(this.session);
 
-                List<Component> lore = new ArrayList<>();
-                lore.add(((TextComponent)Component.text(scoring.getPoints(team) + " 分").color(NamedTextColor.GOLD)).decorate(TextDecoration.BOLD));
-                lore.add(Component.text("目标 " + scoring.getWinScore() + " 分").color(NamedTextColor.DARK_GRAY));
+        for (int row = 1; row <= Math.min(4, ranked.size()); row++) {
+            BingoTeam team = ranked.get(row - 1);
+            int score = SlattStandings.score(this.session, team);
+            int rank = SlattStandings.rank(this.session, ranked, team);
+            Component[] lore = this.details(team);
+            Component name = Component.empty().append(SlattUi.bold("第 " + rank + " 名  ", SlattUi.rankColor(rank))).append(team.getColoredName());
+            this.addItem(new ItemTemplate(0, row, SlattUi.rankIcon(rank), name, lore));
+            this.addItem(new ItemTemplate(1, row, SlattUi.dyed(team.getColor(), "BANNER"), team.getColoredName(), lore));
+            int filled = goal <= 0 ? 0 : Math.clamp(Math.round((float)score * BAR_CELLS / goal), score > 0 ? 1 : 0, BAR_CELLS);
 
-                for (BingoParticipant member : team.getMembers()) {
-                    lore.add(Component.text(" - " + member.getName()).color(NamedTextColor.GRAY));
-                }
-
-                this.addItem(
-                    new ItemTemplate(
-                        slot,
-                        MEDALS[Math.min(rank - 1, MEDALS.length - 1)],
-                        ((TextComponent)Component.text("第 " + rank + " 名  ").color(NamedTextColor.YELLOW))
-                            .append(team.getColoredName().decorate(TextDecoration.BOLD)),
-                        lore.toArray(new Component[0])
-                    )
-                );
-                slot++;
-                rank++;
+            for (int cell = 0; cell < BAR_CELLS; cell++) {
+                Material pane = cell < filled ? SlattUi.dyed(team.getColor(), "STAINED_GLASS_PANE") : Material.LIGHT_GRAY_STAINED_GLASS_PANE;
+                this.addItem(new ItemTemplate(2 + cell, row, pane, name, lore));
             }
 
-            this.addBackButton();
+            this.addItem(new ItemTemplate(8, row, Material.NETHER_STAR, SlattStandings.scoreText(this.session, team), lore).setAmount(Math.clamp(score, 1, 64)));
         }
     }
 
-    private void addBackButton() {
-        this.addAction(
-            new ItemTemplate(31, Material.ARROW, Component.text("返回控制台").color(NamedTextColor.GRAY)),
-            args -> new SlattConsoleMenu(this.getMenuBoard(), this.session).open(args.player())
-        );
+    private Component[] details(BingoTeam team) {
+        List<Component> lore = new ArrayList<>();
+        lore.add(SlattUi.field("得分", SlattStandings.scoreText(this.session, team)));
+        lore.add(SlattUi.field("任务", SlattStandings.activeTasks(this.session, team) + " / " + SlattStandings.totalTasks(this.session)));
+        SlattScoring scoring = this.session.getScoring();
+        if (scoring != null) {
+            lore.add(SlattUi.field("连线", scoring.getLineCount(team) + " 条"));
+        }
+
+        lore.add(Component.empty());
+        team.getMembers()
+            .stream()
+            .sorted(Comparator.comparingInt(BingoParticipant::getAmountOfTaskCompleted).reversed().thenComparing(BingoParticipant::getName))
+            .forEach(member -> lore.add(SlattUi.text(member.getName(), SlattUi.TEXT).append(SlattUi.text("  完成 " + member.getAmountOfTaskCompleted(), SlattUi.MUTED))));
+        return lore.toArray(Component[]::new);
     }
 }

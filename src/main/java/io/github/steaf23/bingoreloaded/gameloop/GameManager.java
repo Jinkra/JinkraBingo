@@ -1,5 +1,8 @@
 package io.github.steaf23.bingoreloaded.gameloop;
 
+import io.github.steaf23.bingoreloaded.settings.BingoSettings;
+import org.bukkit.Location;
+import io.github.steaf23.bingoreloaded.slatt.SlattLobby;
 import io.github.steaf23.bingoreloaded.BingoReloaded;
 import io.github.steaf23.bingoreloaded.data.PlayerSerializationData;
 import io.github.steaf23.bingoreloaded.data.config.BingoConfigurationData;
@@ -131,18 +134,22 @@ public class GameManager {
         } else {
             List<Player> playersToBringBack = new ArrayList<>();
             World fallback = Bukkit.getWorlds().get(0);
+            Location lobby = SlattLobby.location(this.config);
+            // 等待区属于新会话，留在那里就行，由新会话统一初始化
+            boolean bringBack = lobby == null && !this.sessions.get(sessionName).ownsWorld(fallback);
             WorldGroup group = this.worldData.getWorldGroup(sessionName);
             if (group != null) {
-                for (World w : new World[]{group.getOverworld(), group.getNetherWorld(), group.getEndWorld()}) {
-                    if (w != null) {
-                        for (Player p : new ArrayList<>(w.getPlayers())) {
-                            playersToBringBack.add(p);
-                            p.teleport(fallback.getSpawnLocation());
-                        }
+                for (Player p : group.getPlayers()) {
+                    if (bringBack) {
+                        playersToBringBack.add(p);
                     }
+
+                    SlattLobby.send(p, lobby != null ? lobby : fallback.getSpawnLocation());
                 }
             }
 
+            // 新会话会读默认预设，这里把面板上改过的设置带过去
+            BingoSettings settings = this.sessions.get(sessionName).settingsBuilder.view();
             this.sessions.get(sessionName).destroy();
             this.sessions.remove(sessionName);
             if (group != null && !this.worldData.destroyWorldGroup(group)) {
@@ -151,6 +158,7 @@ public class GameManager {
 
             BingoSession fresh = new BingoSession(this.menuBoard, this.hudRegistry, this.worldData.createWorldGroup(sessionName), this.config);
             this.sessions.put(sessionName, fresh);
+            fresh.settingsBuilder.fromOther(settings);
             ConsoleMessenger.log(Component.text("SLATT: 已重置地图 '" + sessionName + "'").color(NamedTextColor.LIGHT_PURPLE));
             if (!playersToBringBack.isEmpty()) {
                 BingoReloaded.scheduleTask(t -> {
@@ -187,7 +195,7 @@ public class GameManager {
     }
 
     public String getNameOfSession(@Nullable BingoSession session) {
-        return session == null ? "" : this.getSessionNames().stream().filter(name -> this.getSession(name) != null).findFirst().orElse("");
+        return session == null ? "" : this.getSessionNames().stream().filter(name -> this.getSession(name) == session).findFirst().orElse("");
     }
 
     public void onPluginDisable() {

@@ -5,78 +5,60 @@ import io.github.steaf23.bingoreloaded.data.CustomKitData;
 import io.github.steaf23.bingoreloaded.gameloop.BingoSession;
 import io.github.steaf23.bingoreloaded.settings.CustomKit;
 import io.github.steaf23.bingoreloaded.settings.PlayerKit;
-import io.github.steaf23.playerdisplay.inventory.BasicMenu;
+import io.github.steaf23.bingoreloaded.slatt.SlattMenu;
+import io.github.steaf23.bingoreloaded.slatt.SlattUi;
 import io.github.steaf23.playerdisplay.inventory.MenuBoard;
 import io.github.steaf23.playerdisplay.inventory.item.ItemTemplate;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.TextComponent;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 
-public class KitOptionsMenu extends BasicMenu {
+public class KitOptionsMenu extends SlattMenu {
     private final BingoSession session;
 
     public KitOptionsMenu(MenuBoard menuBoard, BingoSession session) {
-        super(menuBoard, BingoMessage.OPTIONS_KIT.asPhrase(), 5);
+        super(menuBoard, "初始套件", 5);
         this.session = session;
-        ItemTemplate HARDCORE = new ItemTemplate(1, 1, Material.RED_CONCRETE, PlayerKit.HARDCORE.getDisplayName(), BingoMessage.KIT_HARDCORE_DESC.asMultiline());
-        ItemTemplate NORMAL = new ItemTemplate(3, 1, Material.YELLOW_CONCRETE, PlayerKit.NORMAL.getDisplayName(), BingoMessage.KIT_NORMAL_DESC.asMultiline());
-        ItemTemplate OVERPOWERED = new ItemTemplate(
-            5, 1, Material.PURPLE_CONCRETE, PlayerKit.OVERPOWERED.getDisplayName(), BingoMessage.KIT_OVERPOWERED_DESC.asMultiline()
-        );
-        ItemTemplate RELOADED = new ItemTemplate(
-            7, 1, Material.CYAN_CONCRETE, PlayerKit.RELOADED.getDisplayName(), BingoMessage.KIT_RELOADED_DESC.asMultiline()
-        );
-        this.addAction(HARDCORE, args -> {
-            this.setKit(PlayerKit.HARDCORE);
-            this.close(args.player());
-        });
-        this.addAction(NORMAL, args -> {
-            this.setKit(PlayerKit.NORMAL);
-            this.close(args.player());
-        });
-        this.addAction(OVERPOWERED, args -> {
-            this.setKit(PlayerKit.OVERPOWERED);
-            this.close(args.player());
-        });
-        this.addAction(RELOADED, args -> {
-            this.setKit(PlayerKit.RELOADED);
-            this.close(args.player());
-        });
-        this.addAction(HARDCORE, args -> {
-            this.setKit(PlayerKit.HARDCORE);
-            this.close(args.player());
-        });
-        int kitIdx = 0;
-        CustomKitData customKitData = new CustomKitData();
+    }
+
+    @Override
+    protected void draw() {
+        this.addKit(10, Material.WOODEN_PICKAXE, PlayerKit.HARDCORE, PlayerKit.HARDCORE.getDisplayName(), BingoMessage.KIT_HARDCORE_DESC.asMultiline());
+        this.addKit(12, Material.IRON_PICKAXE, PlayerKit.NORMAL, PlayerKit.NORMAL.getDisplayName(), BingoMessage.KIT_NORMAL_DESC.asMultiline());
+        this.addKit(14, Material.NETHERITE_PICKAXE, PlayerKit.OVERPOWERED, PlayerKit.OVERPOWERED.getDisplayName(), BingoMessage.KIT_OVERPOWERED_DESC.asMultiline());
+        this.addKit(16, Material.ELYTRA, PlayerKit.RELOADED, PlayerKit.RELOADED.getDisplayName(), BingoMessage.KIT_RELOADED_DESC.asMultiline());
+        CustomKitData data = new CustomKitData();
+        int number = 1;
 
         for (PlayerKit kit : PlayerKit.customKits()) {
-            CustomKit customkit = customKitData.getCustomKit(kit);
-            if (customkit != null) {
-                this.addAction(new ItemTemplate(kitIdx * 2, 3, Material.WHITE_CONCRETE, customkit.name(), Component.text("Custom kit")), args -> {
-                    this.setKit(PlayerKit.fromConfig(kit.configName));
-                    this.close(args.player());
-                });
+            CustomKit custom = data.getCustomKit(kit);
+            int slot = 27 + number * 2 - 2;
+            if (custom != null) {
+                this.addKit(slot, Material.CHEST, kit, custom.name(), SlattUi.text("自定义套件 " + number, SlattUi.MUTED));
             } else {
-                int kitNr = kitIdx + 1;
                 this.addItem(
                     new ItemTemplate(
-                        kitIdx * 2,
-                        3,
-                        Material.GRAY_CONCRETE,
-                        Component.text("Custom Kit Slot " + kitNr).color(NamedTextColor.GRAY),
-                        Component.text("Create a custom kit from your inventory using "),
-                        ((TextComponent)Component.text("/bingo kit add " + kitNr + " <name>!").color(NamedTextColor.RED)).decorate(TextDecoration.ITALIC)
+                        slot,
+                        Material.LIGHT_GRAY_DYE,
+                        SlattUi.text("自定义套件 " + number + "（空）", SlattUi.MUTED),
+                        SlattUi.text("把背包摆好，输入 /bingo kit add " + number + " 名称", SlattUi.MUTED)
                     )
                 );
             }
 
-            kitIdx++;
+            number++;
         }
+
+        this.backButton(40);
     }
 
-    private void setKit(PlayerKit kit) {
-        this.session.settingsBuilder.kit(kit);
+    private void addKit(int slot, Material icon, PlayerKit kit, Component name, Component... description) {
+        boolean selected = this.session.settingsBuilder.view().kit() == kit;
+        ItemTemplate item = new ItemTemplate(slot, icon, name, description)
+            .addDescription("status", 5, selected ? SlattUi.text("✔ 正在使用", SlattUi.GOOD) : SlattUi.hint("点击使用"))
+            .setGlowing(selected);
+        this.addAction(item, args -> {
+            this.session.settingsBuilder.kit(kit);
+            this.close(args.player());
+        });
     }
 }

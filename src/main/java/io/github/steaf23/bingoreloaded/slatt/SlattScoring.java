@@ -1,8 +1,6 @@
 package io.github.steaf23.bingoreloaded.slatt;
 
-import io.github.steaf23.bingoreloaded.cards.CardSize;
 import io.github.steaf23.bingoreloaded.cards.TaskCard;
-import io.github.steaf23.bingoreloaded.player.BingoParticipant;
 import io.github.steaf23.bingoreloaded.player.team.BingoTeam;
 import io.github.steaf23.bingoreloaded.tasks.GameTask;
 import io.github.steaf23.bingoreloaded.tasks.data.ItemTask;
@@ -12,7 +10,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.bukkit.Material;
 
@@ -38,6 +35,10 @@ public final class SlattScoring {
 
     public int getPoints(BingoTeam team) {
         return this.points.getOrDefault(team.getIdentifier(), 0);
+    }
+
+    public int getLineCount(BingoTeam team) {
+        return this.awardedLines.getOrDefault(team.getIdentifier(), Set.of()).size();
     }
 
     public void addPoints(BingoTeam team, int amount) {
@@ -116,65 +117,50 @@ public final class SlattScoring {
         };
     }
 
-    private List<String> findCompletedLines(BingoTeam team, TaskCard card) {
-        List<String> completed = new ArrayList<>();
-        List<GameTask> tasks = card.getTasks();
-        CardSize size = card.size;
-        int n = size.size;
-        if (tasks.size() < size.fullCardSize) {
-            return completed;
-        } else {
-            for (int y = 0; y < n; y++) {
-                boolean row = true;
-                boolean col = true;
+    public boolean isLineAwarded(BingoTeam team, String line) {
+        return this.awardedLines.getOrDefault(team.getIdentifier(), Set.of()).contains(line);
+    }
 
-                for (int x = 0; x < n; x++) {
-                    if (!this.ownedBy(team, tasks, n * y + x)) {
-                        row = false;
-                    }
+    /** 下一支连上这条线的队伍能加几分。 */
+    public int nextLineBonus(String line) {
+        return bonusForRank(this.lineCompletionRank.getOrDefault(line, 0) + 1);
+    }
 
-                    if (!this.ownedBy(team, tasks, n * x + y)) {
-                        col = false;
-                    }
-                }
+    /** 一条线经过的格子：r 行、c 列、d1 和 d2 是对角线。 */
+    public static List<Integer> lineCells(String line, int n) {
+        List<Integer> cells = new ArrayList<>();
+        int index = line.charAt(1) - '0';
 
-                if (row) {
-                    completed.add("r" + y);
-                }
-
-                if (col) {
-                    completed.add("c" + y);
-                }
-            }
-
-            boolean diag1 = true;
-
-            for (int idx = 0; idx < size.fullCardSize; idx += n + 1) {
-                if (!this.ownedBy(team, tasks, idx)) {
-                    diag1 = false;
-                    break;
-                }
-            }
-
-            if (diag1) {
-                completed.add("d1");
-            }
-
-            boolean diag2 = true;
-
-            for (int idxx = n - 1; idxx <= size.fullCardSize - n; idxx += n - 1) {
-                if (!this.ownedBy(team, tasks, idxx)) {
-                    diag2 = false;
-                    break;
-                }
-            }
-
-            if (diag2) {
-                completed.add("d2");
-            }
-
-            return completed;
+        for (int i = 0; i < n; i++) {
+            cells.add(switch (line.charAt(0)) {
+                case 'r' -> n * index + i;
+                case 'c' -> n * i + index;
+                default -> index == 1 ? i * (n + 1) : (i + 1) * (n - 1);
+            });
         }
+
+        return cells;
+    }
+
+    /** 一张卡上的所有线，先行列后对角线。 */
+    public static List<String> lineIds(int n) {
+        List<String> ids = new ArrayList<>();
+
+        for (int i = 0; i < n; i++) {
+            ids.add("r" + i);
+            ids.add("c" + i);
+        }
+
+        ids.add("d1");
+        ids.add("d2");
+        return ids;
+    }
+
+    public List<String> findCompletedLines(BingoTeam team, TaskCard card) {
+        List<GameTask> tasks = card.getTasks();
+        List<String> lines = lineIds(card.size.size);
+        lines.removeIf(line -> !lineCells(line, card.size.size).stream().allMatch(cell -> this.ownedBy(team, tasks, cell)));
+        return lines;
     }
 
     public boolean hasReachedWinScore(BingoTeam team) {
@@ -192,11 +178,22 @@ public final class SlattScoring {
         return result;
     }
 
-    private boolean ownedBy(BingoTeam team, List<GameTask> tasks, int index) {
+    public int countOwned(BingoTeam team, List<GameTask> tasks) {
+        int count = 0;
+
+        for (int i = 0; i < tasks.size(); i++) {
+            if (this.ownedBy(team, tasks, i)) {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    public boolean ownedBy(BingoTeam team, List<GameTask> tasks, int index) {
         if (index >= 0 && index < tasks.size()) {
             GameTask task = tasks.get(index);
-            Optional<BingoParticipant> by = task.getCompletedBy();
-            if (by.isEmpty() || !team.getMembers().contains(by.get())) {
+            if (!task.isCompletedBy(team)) {
                 return false;
             } else {
                 return task.type == GameTask.TaskType.ITEM ? this.isHolding(team, ((ItemTask)task.data).material()) : true;

@@ -1,5 +1,16 @@
 package io.github.steaf23.bingoreloaded.slatt;
 
+import java.nio.file.Path;
+import java.nio.file.Files;
+import java.io.IOException;
+import java.util.EnumSet;
+import io.github.steaf23.bingoreloaded.settings.PlayerKit;
+import io.github.steaf23.bingoreloaded.settings.BingoGamemode;
+import io.github.steaf23.bingoreloaded.gui.inventory.EffectOptionFlags;
+import io.github.steaf23.bingoreloaded.data.core.DataAccessor;
+import io.github.steaf23.bingoreloaded.data.config.BingoOptions;
+import io.github.steaf23.bingoreloaded.cards.CardSize;
+import io.github.steaf23.bingoreloaded.BingoReloaded;
 import io.github.steaf23.bingoreloaded.data.BingoCardData;
 import io.github.steaf23.bingoreloaded.data.BingoSettingsData;
 import io.github.steaf23.bingoreloaded.data.TaskListData;
@@ -19,11 +30,28 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class SlattItemListBootstrap {
+    public static final String EVENT_PRESET = "SLATT_26ZNQ";
     public static final String LIST_NAME = "slatt_items";
     public static final String CARD_NAME = "slatt_card";
     public static final String FILE_NAME = "slatt_items.yml";
 
     private SlattItemListBootstrap() {
+    }
+
+    /** “普通模式”改叫“比分模式”。硬盘上的语言文件不会随插件更新，这里替它换掉；自己改过名字的不动。 */
+    public static void renameRegularMode(BingoReloaded plugin) {
+        Path file = plugin.getDataFolder().toPath().resolve("languages/zh_cn.yml");
+        if (Files.exists(file)) {
+            try {
+                String text = Files.readString(file);
+                String renamed = text.replace("regular: \"普通模式\"", "regular: \"比分模式\"");
+                if (!renamed.equals(text)) {
+                    Files.writeString(file, renamed);
+                }
+            } catch (IOException e) {
+                plugin.getLogger().warning("改模式名称失败：" + e.getMessage());
+            }
+        }
     }
 
     public static void run(JavaPlugin plugin) {
@@ -75,6 +103,7 @@ public final class SlattItemListBootstrap {
                     }
 
                     ensureCard(tasks.size());
+                    ensureEventPreset();
                     pointDefaultPresetAtCard();
                 }
             }
@@ -95,6 +124,42 @@ public final class SlattItemListBootstrap {
 
             ConsoleMessenger.log(Component.text("SLATT: 已设置 " + SlattTeams.TEMPLATES.size() + " 支固定队伍").color(NamedTextColor.GREEN));
         }
+    }
+
+    /** 活动用的预设，没有就建一个，并设为默认。只做一次，之后在菜单里换默认不会被改回来。 */
+    private static void ensureEventPreset() {
+        DataAccessor presets = BingoReloaded.getDataAccessor("data/presets");
+        if (presets.getBoolean("slatt_event_preset", false)) {
+            return;
+        }
+
+        BingoSettingsData settingsData = new BingoSettingsData();
+        if (!settingsData.getPresetNames().contains(EVENT_PRESET)) {
+            settingsData.saveSettings(
+                EVENT_PRESET,
+                new BingoSettings(
+                    "slatt_card",
+                    BingoGamemode.REGULAR,
+                    CardSize.X5,
+                    0,
+                    PlayerKit.HARDCORE,
+                    EnumSet.noneOf(EffectOptionFlags.class),
+                    4,
+                    BingoSettings.CountdownType.DURATION,
+                    40,
+                    10,
+                    false,
+                    25,
+                    false,
+                    BingoReloaded.getInstance().config().getOptionValue(BingoOptions.SLATT_WIN_SCORE),
+                    1
+                )
+            );
+        }
+
+        presets.setBoolean("slatt_event_preset", true);
+        settingsData.setDefaultSettings(EVENT_PRESET);
+        ConsoleMessenger.log(Component.text("SLATT: 默认预设 -> " + EVENT_PRESET).color(NamedTextColor.GREEN));
     }
 
     private static void pointDefaultPresetAtCard() {
@@ -120,7 +185,9 @@ public final class SlattItemListBootstrap {
                     current.hotswapGoal(),
                     current.expireHotswapTasks(),
                     current.completeGoal(),
-                    current.differentCardPerTeam()
+                    current.differentCardPerTeam(),
+                    current.winScore(),
+                    current.lineGoal()
                 );
                 settingsData.saveSettings(presetName, updated);
                 ConsoleMessenger.log(Component.text("SLATT: 默认预设 '" + presetName + "' 卡片 -> slatt_card，每队上限 -> 4").color(NamedTextColor.GREEN));

@@ -1,73 +1,43 @@
 package io.github.steaf23.bingoreloaded.cards;
 
 import io.github.steaf23.bingoreloaded.gui.inventory.card.CardMenu;
-import io.github.steaf23.bingoreloaded.player.BingoParticipant;
 import io.github.steaf23.bingoreloaded.player.team.BingoTeam;
+import io.github.steaf23.bingoreloaded.slatt.SlattScoring;
 import io.github.steaf23.bingoreloaded.tasks.GameTask;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import org.jetbrains.annotations.NotNull;
 
+/** 比分模式和连线模式的卡片，每队一张。 */
 public class BingoTaskCard extends TaskCard {
-    public BingoTaskCard(@NotNull CardMenu menu, CardSize size) {
+    private final int lineGoal;
+
+    public BingoTaskCard(@NotNull CardMenu menu, CardSize size, int lineGoal) {
         super(menu, size);
+        this.lineGoal = lineGoal;
     }
 
     @Override
     public boolean hasTeamWon(BingoTeam team) {
-        List<GameTask> allTasks = this.getTasks();
+        return this.countLines(team) >= this.lineGoal;
+    }
 
-        for (int y = 0; y < this.size.size; y++) {
-            boolean completedRow = true;
-            boolean completedCol = true;
+    public int countLines(BingoTeam team) {
+        return (int)SlattScoring.lineIds(this.size.size).stream().filter(line -> this.lineProgress(team, line) == this.size.size).count();
+    }
 
-            for (int x = 0; x < this.size.size; x++) {
-                int indexRow = this.size.size * y + x;
-                Optional<BingoParticipant> completedBy = allTasks.get(indexRow).getCompletedBy();
-                if (completedBy.isEmpty() || !team.getMembers().contains(completedBy.get())) {
-                    completedRow = false;
-                }
+    /** 还没连成的线里，最接近的那条完成了几格。 */
+    public int bestOpenLine(BingoTeam team) {
+        return SlattScoring.lineIds(this.size.size).stream().mapToInt(line -> this.lineProgress(team, line)).filter(done -> done < this.size.size).max().orElse(0);
+    }
 
-                int indexCol = this.size.size * x + y;
-                completedBy = allTasks.get(indexCol).getCompletedBy();
-                if (completedBy.isEmpty() || !team.getMembers().contains(completedBy.get())) {
-                    completedCol = false;
-                }
-            }
-
-            if (completedRow || completedCol) {
-                return true;
-            }
-        }
-
-        boolean completedDiagonal1 = true;
-
-        for (int idx = 0; idx < this.size.fullCardSize; idx += this.size.size + 1) {
-            Optional<BingoParticipant> completedByx = allTasks.get(idx).getCompletedBy();
-            if (completedByx.isEmpty() || !team.getMembers().contains(completedByx.get())) {
-                completedDiagonal1 = false;
-                break;
-            }
-        }
-
-        boolean completedDiagonal2 = true;
-
-        for (int idxx = 0; idxx < this.size.fullCardSize; idxx += this.size.size - 1) {
-            if (idxx != 0 && idxx != this.size.fullCardSize - 1) {
-                Optional<BingoParticipant> completedByx = allTasks.get(idxx).getCompletedBy();
-                if (completedByx.isEmpty() || !team.getMembers().contains(completedByx.get())) {
-                    completedDiagonal2 = false;
-                    break;
-                }
-            }
-        }
-
-        return completedDiagonal1 || completedDiagonal2;
+    private int lineProgress(BingoTeam team, String line) {
+        List<GameTask> tasks = this.getTasks();
+        return (int)SlattScoring.lineCells(line, this.size.size).stream().filter(cell -> cell < tasks.size() && tasks.get(cell).isCompletedBy(team)).count();
     }
 
     public BingoTaskCard copy() {
-        BingoTaskCard card = new BingoTaskCard(this.menu.copy(), this.size);
+        BingoTaskCard card = new BingoTaskCard(this.menu.copy(), this.size, this.lineGoal);
         List<GameTask> newTasks = new ArrayList<>();
 
         for (GameTask slot : this.getTasks()) {

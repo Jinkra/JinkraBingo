@@ -173,7 +173,7 @@ public class CustomWorldCreator {
                 ChunkGenerator chunkGen = new NoiseBasedChunkGenerator(existingStem.generator().getBiomeSource(), bingoNoiseSettings.get());
                 customStem = new LevelStem(existingStem.type(), chunkGen);
             } else {
-                ConsoleMessenger.bug("bingoreloaded datapack is not loaded!", CustomWorldCreator.class);
+                ConsoleMessenger.log("没有加载 bingoreloaded 数据包，使用原版地形生成。");
                 customStem = existingStem;
             }
 

@@ -56,7 +56,7 @@ public abstract class TaskCard {
         int count = 0;
 
         for (GameTask task : this.getTasks()) {
-            if (task.getCompletedBy().isPresent() && team.getMembers().contains(task.getCompletedBy().get())) {
+            if (task.isCompletedBy(team)) {
                 count++;
             }
         }

@@ -1,132 +1,163 @@
 package io.github.steaf23.bingoreloaded.gui.inventory;
 
+import io.github.steaf23.bingoreloaded.settings.BingoGamemode;
 import io.github.steaf23.bingoreloaded.data.BingoCardData;
 import io.github.steaf23.bingoreloaded.data.BingoMessage;
 import io.github.steaf23.bingoreloaded.gameloop.BingoSession;
+import io.github.steaf23.bingoreloaded.gameloop.phase.BingoGame;
 import io.github.steaf23.bingoreloaded.settings.BingoSettings;
-import io.github.steaf23.bingoreloaded.slatt.SlattBroadcasterMenu;
-import io.github.steaf23.playerdisplay.inventory.BasicMenu;
+import io.github.steaf23.bingoreloaded.slatt.SlattMenu;
+import io.github.steaf23.bingoreloaded.slatt.SlattStandings;
+import io.github.steaf23.bingoreloaded.slatt.SlattUi;
+import io.github.steaf23.bingoreloaded.util.timer.GameTimer;
 import io.github.steaf23.playerdisplay.inventory.FilterType;
-import io.github.steaf23.playerdisplay.inventory.Menu;
 import io.github.steaf23.playerdisplay.inventory.MenuBoard;
 import io.github.steaf23.playerdisplay.inventory.PaginatedSelectionMenu;
 import io.github.steaf23.playerdisplay.inventory.item.ItemTemplate;
-import io.github.steaf23.playerdisplay.inventory.item.action.ComboBoxButtonAction;
-import io.github.steaf23.playerdisplay.inventory.item.action.MenuAction;
 import io.github.steaf23.playerdisplay.inventory.item.action.SpinBoxButtonAction;
 import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.TextComponent;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.event.inventory.InventoryClickEvent;
 
-public class AdminBingoMenu extends BasicMenu {
-    private final BingoSession session;
+/** 裁判改对局设置。 */
+public class AdminBingoMenu extends SlattMenu {
     private static final int DURATION_MAX = 60;
     private static final int TEAMSIZE_MAX = 64;
-    private static final Component COUNTDOWN_INPUT_LORE = Menu.inputButtonText(Component.text("点击")).append((Component)Component.text("切换计时类型"));
-    private static final ItemTemplate START = new ItemTemplate(6, 0, Material.LIME_CONCRETE, BasicMenu.applyTitleFormat(BingoMessage.OPTIONS_START.asPhrase()));
-    private static final ItemTemplate END = new ItemTemplate(6, 0, Material.RED_CONCRETE, BasicMenu.applyTitleFormat(BingoMessage.OPTIONS_END.asPhrase()));
-    private static final ItemTemplate JOIN = new ItemTemplate(
-        2, 0, Material.WHITE_GLAZED_TERRACOTTA, BasicMenu.applyTitleFormat(BingoMessage.OPTIONS_TEAM.asPhrase())
-    );
-    private static final ItemTemplate CARD = new ItemTemplate(1, 2, Material.MAP, BasicMenu.applyTitleFormat(BingoMessage.OPTIONS_CARD.asPhrase()));
-    private static final ItemTemplate KIT = new ItemTemplate(3, 2, Material.LEATHER_HELMET, BasicMenu.applyTitleFormat(BingoMessage.OPTIONS_KIT.asPhrase()));
-    private static final ItemTemplate MODE = new ItemTemplate(
-        1, 4, Material.ENCHANTED_BOOK, BasicMenu.applyTitleFormat(BingoMessage.OPTIONS_GAMEMODE.asPhrase())
-    );
-    private static final ItemTemplate EFFECTS = new ItemTemplate(3, 4, Material.POTION, BasicMenu.applyTitleFormat(BingoMessage.OPTIONS_EFFECTS.asPhrase()));
-    private static final ItemTemplate COUNTDOWN_TYPE_DISABLED = new ItemTemplate(
-            5, 2, Material.COMPASS, BasicMenu.applyTitleFormat("关闭倒计时"), Component.text("不使用计时器限制游戏时长。")
-        )
-        .addDescription("input", 10, COUNTDOWN_INPUT_LORE);
-    private static final ItemTemplate COUNTDOWN_TYPE_DURATION = new ItemTemplate(
-            5,
-            2,
-            Material.CLOCK,
-            BasicMenu.applyTitleFormat("倒计时结束"),
-            Component.text("启用倒计时。"),
-            Component.text("计时结束后游戏结束，"),
-            Component.text("轮换模式和完全模式将不再使用目标条件。")
-        )
-        .addDescription("input", 10, COUNTDOWN_INPUT_LORE);
-    private static final ItemTemplate COUNTDOWN_TYPE_LIMIT = new ItemTemplate(
-            5,
-            2,
-            Material.RECOVERY_COMPASS,
-            BasicMenu.applyTitleFormat("倒计时限制"),
-            Component.text("启用倒计时。"),
-            Component.text("所有胜利目标仍然有效，"),
-            Component.text("但计时结束后游戏会结束。")
-        )
-        .addDescription("input", 10, COUNTDOWN_INPUT_LORE);
-    private static final ItemTemplate DURATION = new ItemTemplate(5, 4, Material.RECOVERY_COMPASS, BasicMenu.applyTitleFormat("游戏时长"));
-    private static final ItemTemplate TEAM_SIZE = new ItemTemplate(7, 2, Material.ENDER_EYE, BasicMenu.applyTitleFormat("队伍人数上限"));
-    private static final ItemTemplate BROADCASTERS = new ItemTemplate(
-        7,
-        0,
-        Material.RECOVERY_COMPASS,
-        ((TextComponent)Component.text("直播成员管理").color(NamedTextColor.LIGHT_PURPLE)).decorate(TextDecoration.BOLD),
-        Component.text("添加/移除直播成员").color(NamedTextColor.GRAY),
-        Component.text("直播成员旁观比赛，不参与计分").color(NamedTextColor.DARK_GRAY)
-    );
-    private static final ItemTemplate PRESETS = new ItemTemplate(7, 4, Material.CHEST_MINECART, BasicMenu.applyTitleFormat("设置预设"));
+    private static final int WIN_SCORE_MAX = 200;
+    private final BingoSession session;
 
     public AdminBingoMenu(MenuBoard menuBoard, BingoSession session) {
-        super(menuBoard, BingoMessage.OPTIONS_TITLE.asPhrase(), 6);
+        super(menuBoard, "对局设置", 5);
         this.session = session;
     }
 
     @Override
-    public void beforeOpening(HumanEntity player) {
-        super.beforeOpening(player);
+    protected void draw() {
         BingoSettings view = this.session.settingsBuilder.view();
-        this.addAction(JOIN, arguments -> {
-            TeamSelectionMenu selectionMenu = new TeamSelectionMenu(this.getMenuBoard(), this.session);
-            selectionMenu.open(arguments.player());
-        });
-        this.addAction(KIT, arguments -> new KitOptionsMenu(this.getMenuBoard(), this.session).open(arguments.player()));
-        this.addAction(MODE, arguments -> new GamemodeOptionsMenu(this.getMenuBoard(), this.session).open(arguments.player()));
-        this.addAction(CARD, this::openCardPicker);
-        this.addAction(EFFECTS, arguments -> new EffectOptionsMenu(this.getMenuBoard(), this.session.settingsBuilder).open(arguments.player()));
-        this.addAction(PRESETS, arguments -> new SettingsPresetMenu(this.getMenuBoard(), this.session.settingsBuilder).open(arguments.player()));
-        this.addAction(BROADCASTERS, arguments -> new SlattBroadcasterMenu(this.getMenuBoard(), this.session).open(arguments.player()));
-        ItemTemplate teamSizeItem = TEAM_SIZE.copy();
-        int maxTeamSize = view.maxTeamSize();
-        this.updateTeamSizeLore(teamSizeItem, maxTeamSize);
-        teamSizeItem.setAction(new SpinBoxButtonAction(1, 64, maxTeamSize, value -> {
-            this.session.settingsBuilder.maxTeamSize(value);
-            this.updateTeamSizeLore(teamSizeItem, value);
-        }));
-        ItemTemplate durationItem = DURATION.copy();
-        int duration = view.countdownDuration();
-        this.updateDurationLore(durationItem, duration);
-        durationItem.setAction(new SpinBoxButtonAction(1, 60, duration, value -> {
+        this.addItem(SlattUi.button(4, Material.COMPARATOR, "对局设置", this.status()));
+        this.addAction(
+            SlattUi.button(10, Material.MAP, "卡片", SlattUi.field("现在", view.card()), SlattUi.hint("点击更换")), args -> this.openCardPicker(args.player())
+        );
+        this.addAction(
+            SlattUi.button(
+                11,
+                Material.ENCHANTED_BOOK,
+                "游戏模式",
+                SlattUi.field("现在", view.mode().asComponent()),
+                SlattUi.field("大小", view.size().size + "x" + view.size().size),
+                SlattUi.hint("点击修改")
+            ),
+            args -> new GamemodeOptionsMenu(this.getMenuBoard(), this.session).open(args.player())
+        );
+        this.addAction(
+            SlattUi.button(12, Material.IRON_PICKAXE, "初始套件", SlattUi.field("现在", view.kit().getDisplayName()), SlattUi.hint("点击更换")),
+            args -> new KitOptionsMenu(this.getMenuBoard(), this.session).open(args.player())
+        );
+        this.addAction(
+            SlattUi.button(13, Material.POTION, "玩家效果", SlattUi.field("已开启", view.effects().size() + " 项"), SlattUi.hint("点击修改")),
+            args -> new EffectOptionsMenu(this.getMenuBoard(), this.session.settingsBuilder).open(args.player())
+        );
+        this.addCountdownButton(view);
+        this.addSpinBox(15, Material.COMPASS, "倒计时长度", view.countdownDuration() + " 分钟", "只在开启倒计时后有用", DURATION_MAX, view.countdownDuration(), value -> {
             this.session.settingsBuilder.countdownGameDuration(value);
-            this.updateDurationLore(durationItem, value);
-        }));
-        ItemTemplate countdownItem = new ComboBoxButtonAction.Builder("DISABLED", COUNTDOWN_TYPE_DISABLED.copy())
-            .addOption("DURATION", COUNTDOWN_TYPE_DURATION.copy())
-            .addOption("TIME_LIMIT", COUNTDOWN_TYPE_LIMIT.copy())
-            .setCallback(value -> this.session.settingsBuilder.countdownType(BingoSettings.CountdownType.valueOf(value)))
-            .buildItem(COUNTDOWN_TYPE_DISABLED.getSlot(), view.countdownType().name());
-        this.addItems(new ItemTemplate[]{teamSizeItem, durationItem, countdownItem});
-        ItemTemplate centerButton = new ComboBoxButtonAction.Builder("start", START.copy()).addOption("end", END.copy()).setCallback(value -> {
-            if (value.equals("start")) {
-                this.session.startGame();
-            } else if (value.equals("end")) {
-                this.session.endGame();
-            }
-        }).buildItem(ItemTemplate.slotFromXY(6, 0), this.session.isRunning() ? "end" : "start");
-        this.addItem(centerButton);
+        });
+        this.addSpinBox(16, Material.ENDER_EYE, "每队人数上限", view.maxTeamSize() + " 人", "调小后，已选队的人要重新选队", TEAMSIZE_MAX, view.maxTeamSize(), value -> {
+            this.session.settingsBuilder.maxTeamSize(value);
+        });
+        this.addGoalButton(view);
+        this.addAction(
+            SlattUi.button(32, Material.CHEST, "设置预设", SlattUi.text("保存或套用一整套设置", SlattUi.MUTED), SlattUi.hint("点击打开")),
+            args -> new SettingsPresetMenu(this.getMenuBoard(), this.session.settingsBuilder).open(args.player())
+        );
+        this.backButton(40);
     }
 
-    private void openCardPicker(MenuAction.ActionArguments arguments) {
-        HumanEntity player = arguments.player();
+    private Component[] status() {
+        BingoGame game = SlattStandings.game(this.session);
+        if (game == null) {
+            return new Component[]{
+                SlattUi.text("等待开始", SlattUi.GOLD),
+                SlattUi.field("玩家", this.session.teamManager.getParticipantCount() + " 人"),
+                SlattUi.text("改动开局时生效，之后每局都沿用", SlattUi.MUTED),
+                SlattUi.text("重启后恢复成默认预设", SlattUi.MUTED)
+            };
+        } else {
+            return new Component[]{
+                SlattUi.text("对局进行中", SlattUi.GOOD),
+                SlattUi.field("时间", GameTimer.getTimeAsString(game.getGameTime())),
+                SlattUi.text("现在改的设置，下一局才生效", SlattUi.MUTED)
+            };
+        }
+    }
+
+    /** 获胜目标，按当前模式显示对应的那一项。 */
+    private void addGoalButton(BingoSettings view) {
+        switch (view.mode()) {
+            case REGULAR -> this.addSpinBox(30, Material.TARGET, "目标分数", view.winScore() + " 分", "先到这个分数的队伍获胜", WIN_SCORE_MAX, view.winScore(), value -> {
+                this.session.settingsBuilder.winScore(value);
+            });
+            case LINE -> this.addSpinBox(
+                30, Material.TARGET, "连线数", view.effectiveLineGoal() + " 条", "先连成这么多条线的队伍获胜", view.size().size * 2 + 2, view.effectiveLineGoal(), value -> {
+                    this.session.settingsBuilder.lineGoal(value);
+                }
+            );
+            case COMPLETE -> this.addSpinBox(
+                30, Material.TARGET, "获胜目标", "完成 " + view.completeGoal() + " 项", "先完成这么多项的队伍获胜", view.size().fullCardSize, view.completeGoal(), value -> {
+                    this.session.settingsBuilder.completeGoal(value);
+                }
+            );
+            case HOTSWAP -> this.addSpinBox(30, Material.TARGET, "获胜目标", "完成 " + view.hotswapGoal() + " 项", "先完成这么多项的队伍获胜", 64, view.hotswapGoal(), value -> {
+                this.session.settingsBuilder.hotswapGoal(value);
+            });
+            case LOCKOUT -> this.addItem(SlattUi.button(30, Material.TARGET, "获胜目标", SlattUi.text("封锁模式比谁抢得多，不用设置", SlattUi.MUTED)));
+        }
+    }
+
+    private void addCountdownButton(BingoSettings view) {
+        String name;
+        String description;
+        switch (view.countdownType()) {
+            case DURATION -> {
+                name = "限时，时间到比高低";
+                // 只有轮换模式会忽略目标，其他模式随时能提前赢
+                description = view.mode() == BingoGamemode.HOTSWAP ? "时间到比完成数，不看获胜目标" : "时间到比高低，先达到目标也会赢";
+            }
+            case TIME_LIMIT -> {
+                name = "限时，也能提前赢";
+                description = "达到目标就赢，时间到也会结束";
+            }
+            default -> {
+                name = "不限时";
+                description = "达到目标为止";
+            }
+        }
+
+        this.addAction(
+            SlattUi.button(14, Material.RECOVERY_COMPASS, "倒计时", SlattUi.field("现在", name), SlattUi.text(description, SlattUi.MUTED), SlattUi.hint("点击切换"))
+                .setMaterial(view.useCountdown() ? Material.CLOCK : Material.LIGHT_GRAY_DYE),
+            args -> {
+                BingoSettings.CountdownType[] types = BingoSettings.CountdownType.values();
+                this.session.settingsBuilder.countdownType(types[(view.countdownType().ordinal() + 1) % types.length]);
+                this.refresh();
+            }
+        );
+    }
+
+    private void addSpinBox(
+        int slot, Material icon, String name, String value, String note, int max, int current, java.util.function.Consumer<Integer> onChange
+    ) {
+        this.addAction(
+            SlattUi.button(slot, icon, name, SlattUi.field("现在", value), SlattUi.text(note, SlattUi.MUTED)), new SpinBoxButtonAction(1, max, current, changed -> {
+                onChange.accept(changed);
+                this.refresh();
+            })
+        );
+    }
+
+    private void openCardPicker(HumanEntity player) {
         BingoCardData cardsData = new BingoCardData();
         List<ItemTemplate> cards = new ArrayList<>();
 
@@ -134,43 +165,23 @@ public class AdminBingoMenu extends BasicMenu {
             cards.add(
                 new ItemTemplate(
                     Material.PAPER,
-                    Component.text(cardName),
-                    BingoMessage.LIST_COUNT.asPhrase(Component.text(cardsData.getListNames(cardName).size()).color(NamedTextColor.DARK_PURPLE))
+                    SlattUi.bold(cardName, SlattUi.GOLD),
+                    BingoMessage.LIST_COUNT.asPhrase(Component.text(cardsData.getListNames(cardName).size()).color(SlattUi.TEXT)),
+                    SlattUi.hint("点击使用")
                 )
             );
         }
 
-        BasicMenu cardPicker = new PaginatedSelectionMenu(this.getMenuBoard(), Component.text("选择卡片"), cards, FilterType.DISPLAY_NAME) {
+        new PaginatedSelectionMenu(this.getMenuBoard(), Component.text("选择卡片"), cards, FilterType.DISPLAY_NAME) {
             @Override
-            public void onOptionClickedDelegate(InventoryClickEvent event, ItemTemplate clickedOption, HumanEntity player) {
+            public void onOptionClickedDelegate(InventoryClickEvent event, ItemTemplate clickedOption, HumanEntity clicker) {
                 String name = clickedOption.getPlainTextName();
                 if (!name.isEmpty()) {
-                    AdminBingoMenu.this.cardSelected(name);
+                    AdminBingoMenu.this.session.settingsBuilder.card(name);
                 }
 
-                this.close(player);
+                this.close(clicker);
             }
-        };
-        cardPicker.open(player);
-    }
-
-    private void cardSelected(String cardName) {
-        if (cardName != null) {
-            this.session.settingsBuilder.card(cardName);
-        }
-    }
-
-    private void updateDurationLore(ItemTemplate item, int duration) {
-        item.setLore(
-            Component.text("游戏时长：" + duration + " 分钟").color(NamedTextColor.DARK_PURPLE), Component.text("用于倒计时模式的宾果游戏").color(NamedTextColor.DARK_PURPLE)
-        );
-    }
-
-    private void updateTeamSizeLore(ItemTemplate item, int value) {
-        item.setLore(
-            Component.text("（修改此设置后，当前已加入的").color(NamedTextColor.GRAY),
-            Component.text("玩家将被移出队伍！）").color(NamedTextColor.GRAY),
-            Component.text("队伍人数上限：" + value + " 人").color(NamedTextColor.DARK_PURPLE)
-        );
+        }.open(player);
     }
 }

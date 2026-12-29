@@ -41,7 +41,7 @@ public class CardFactory {
                     game.getConfig().getOptionValue(BingoOptions.HOTSWAP_CONFIG)
                 );
             }
-            default -> new BingoTaskCard(menu, size);
+            default -> new BingoTaskCard(menu, size, settings.effectiveLineGoal());
         });
     }
 

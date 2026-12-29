@@ -31,11 +31,15 @@ import io.github.steaf23.bingoreloaded.gameloop.GameManager;
 import io.github.steaf23.bingoreloaded.gameloop.SingularGameManager;
 import io.github.steaf23.bingoreloaded.gui.inventory.BingoMenuBoard;
 import io.github.steaf23.bingoreloaded.gui.inventory.item.SerializableItem;
+import io.github.steaf23.bingoreloaded.gui.map.BingoCardMapRenderer;
 import io.github.steaf23.bingoreloaded.placeholder.BingoReloadedPlaceholderExpansion;
 import io.github.steaf23.bingoreloaded.settings.BingoSettings;
 import io.github.steaf23.bingoreloaded.settings.CustomKit;
 import io.github.steaf23.bingoreloaded.slatt.SlattBroadcasters;
 import io.github.steaf23.bingoreloaded.slatt.SlattItemListBootstrap;
+import io.github.steaf23.bingoreloaded.slatt.SlattLockedItems;
+import io.github.steaf23.bingoreloaded.slatt.SlattReferees;
+import io.github.steaf23.bingoreloaded.slatt.SlattUi;
 import io.github.steaf23.bingoreloaded.tasks.BingoStatistic;
 import io.github.steaf23.bingoreloaded.tasks.data.TaskData;
 import io.github.steaf23.bingoreloaded.util.bstats.Metrics;
@@ -43,7 +47,10 @@ import io.github.steaf23.playerdisplay.PlayerDisplay;
 import io.github.steaf23.playerdisplay.inventory.BasicMenu;
 import io.github.steaf23.playerdisplay.scoreboard.HUDRegistry;
 import io.github.steaf23.playerdisplay.util.ConsoleMessenger;
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -95,6 +102,7 @@ public class BingoReloaded extends JavaPlugin {
         DataStorageSerializerRegistry.addSerializer(new ItemStorageSerializer(), SerializableItem.class);
         DataUpdaterV1 updater = new DataUpdaterV1(this);
         updater.update();
+        this.replaceOldScoreboards();
         addDataAccessor(new YamlDataAccessor(this, "scoreboards"));
         addDataAccessor(new YamlDataAccessor(this, "placeholders"));
         addDataAccessor(new TagDataAccessor(this, "data/cards"));
@@ -124,9 +132,14 @@ public class BingoReloaded extends JavaPlugin {
             };
         });
         this.config = new BingoConfigurationData(new ConfigDataAccessor(this));
+        if (this.config.getOptionValue(BingoOptions.USE_MAP_RENDERER)) {
+            Bukkit.getScheduler().runTaskAsynchronously(this, () -> BingoCardMapRenderer.loadIcons(this));
+        }
+
         PlayerDisplay.enableDebugLogging(this.config.getOptionValue(BingoOptions.ENABLE_DEBUG_LOGGING));
         PlayerDisplay.setUseCustomTextures(this.config.getOptionValue(BingoOptions.USE_INCLUDED_RESOURCE_PACK));
         String language = this.config.getOptionValue(BingoOptions.LANGUAGE);
+        SlattItemListBootstrap.renameRegularMode(this);
         BingoMessage.setLanguage(
             addDataAccessor(new YamlDataAccessor(this, language.substring(0, language.length() - 4))),
             addDataAccessor(new YamlDataAccessor(this, "languages/en_us"))
@@ -135,7 +148,8 @@ public class BingoReloaded extends JavaPlugin {
         SlattItemListBootstrap.run(this);
         SlattItemListBootstrap.setupTeams();
         SlattBroadcasters.load(this);
-        BasicMenu.pluginTitlePrefix = BingoMessage.MENU_PREFIX.asPhrase();
+        SlattReferees.load(this);
+        BasicMenu.pluginTitlePrefix = SlattUi.titlePrefix();
         this.textureData = new TexturedMenuData();
         this.menuBoard = new BingoMenuBoard();
         HUDRegistry hudRegistry = new HUDRegistry();
@@ -166,6 +180,7 @@ public class BingoReloaded extends JavaPlugin {
         }
 
         Bukkit.getPluginManager().registerEvents(this.menuBoard, this);
+        Bukkit.getPluginManager().registerEvents(new SlattLockedItems(), this);
         Bukkit.getPluginManager().registerEvents(hudRegistry, this);
         Metrics bStatsMetrics = new Metrics(this, 22586);
         bStatsMetrics.addCustomChart(
@@ -283,6 +298,27 @@ public class BingoReloaded extends JavaPlugin {
         accessorMap.put(accessor.getLocation(), accessor);
         accessor.load();
         return accessor;
+    }
+
+    private static final String SCOREBOARD_VERSION = "3.5.0";
+
+    /** 旧版计分板文件用不上新样式，改名留作备份，再写出新的。 */
+    private void replaceOldScoreboards() {
+        Path file = this.getDataFolder().toPath().resolve("scoreboards.yml");
+
+        try {
+            if (Files.exists(file) && !Files.readString(file).contains("version: " + SCOREBOARD_VERSION)) {
+                Path backup = file.resolveSibling("scoreboards.old.yml");
+                if (Files.exists(backup)) {
+                    backup = file.resolveSibling("scoreboards.old-" + System.currentTimeMillis() + ".yml");
+                }
+
+                Files.move(file, backup);
+                ConsoleMessenger.log("计分板已换成新样式，原文件改名为 " + backup.getFileName());
+            }
+        } catch (IOException e) {
+            ConsoleMessenger.error("SLATT: 更新 scoreboards.yml 失败: " + e.getMessage());
+        }
     }
 
     public void reloadScoreboards() {

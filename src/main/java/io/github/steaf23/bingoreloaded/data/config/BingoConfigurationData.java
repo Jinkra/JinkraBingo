@@ -70,7 +70,7 @@ public class BingoConfigurationData {
         this.setOptionValue(BingoOptions.END_GAME_WITHOUT_TEAMS, config.getBoolean("endGameWithoutTeams", true));
         this.setOptionValue(BingoOptions.USE_MAP_RENDERER, config.getBoolean("useMapRenderer", true));
         this.setOptionValue(BingoOptions.SHOW_ADVANCEMENT_ITEMS, config.getBoolean("showAdvancementItems", true));
-        this.setOptionValue(BingoOptions.ALLOW_VIEWING_ALL_CARDS, config.getBoolean("allowViewingAllCard", true));
+        this.setOptionValue(BingoOptions.ALLOW_VIEWING_ALL_CARDS, config.getBoolean("allowViewingAllCards", true));
         this.setOptionValue(
             BingoOptions.HOTSWAP_CONFIG,
             new BingoConfigurationData.HotswapConfig(

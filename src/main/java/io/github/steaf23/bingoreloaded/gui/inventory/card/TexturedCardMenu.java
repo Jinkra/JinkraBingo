@@ -59,7 +59,7 @@ public class TexturedCardMenu implements Menu, CardMenu {
             cardTexture = textures.getTexture("card_5");
         }
         TexturedMenuData.Texture bannerTexture = switch (mode) {
-            case REGULAR -> textures.getTexture("banner_regular");
+            case REGULAR, LINE -> textures.getTexture("banner_regular");
             case LOCKOUT -> textures.getTexture("banner_lockout");
             case COMPLETE -> textures.getTexture("banner_complete");
             case HOTSWAP -> textures.getTexture("banner_hotswap");
@@ -100,7 +100,7 @@ public class TexturedCardMenu implements Menu, CardMenu {
         for (int i = 0; i < this.tasks.size(); i++) {
             int rawSlot = this.getSlotForTask(i);
             if (this.tasks.get(i).isCompleted()) {
-                this.tasks.get(i).getCompletedBy().ifPresent(p -> completedSlots.put(rawSlot, p.getTeam().getColor()));
+                this.tasks.get(i).getCompletedTeam().ifPresent(t -> completedSlots.put(rawSlot, t.getColor()));
             }
         }
 

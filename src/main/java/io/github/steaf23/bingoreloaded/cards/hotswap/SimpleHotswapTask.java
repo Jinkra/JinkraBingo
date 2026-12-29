@@ -8,12 +8,14 @@ import net.kyori.adventure.text.format.TextColor;
 
 public class SimpleHotswapTask implements HotswapTaskHolder {
     int currentTime;
+    private final int recoveryTime;
     private final GameTask task;
     boolean recovering = false;
 
     public SimpleHotswapTask(GameTask task, int recoveryTime) {
         this.task = task;
         this.currentTime = recoveryTime;
+        this.recoveryTime = recoveryTime;
     }
 
     @Override
@@ -41,6 +43,11 @@ public class SimpleHotswapTask implements HotswapTaskHolder {
     @Override
     public int getCurrentTime() {
         return this.currentTime;
+    }
+
+    @Override
+    public float getTimeLeft() {
+        return this.recovering ? (float)this.currentTime / Math.max(1, this.recoveryTime) : -1.0F;
     }
 
     @Override

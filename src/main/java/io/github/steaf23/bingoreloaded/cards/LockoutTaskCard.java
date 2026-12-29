@@ -1,5 +1,6 @@
 package io.github.steaf23.bingoreloaded.cards;
 
+import java.util.List;
 import io.github.steaf23.bingoreloaded.data.BingoMessage;
 import io.github.steaf23.bingoreloaded.gameloop.BingoSession;
 import io.github.steaf23.bingoreloaded.gui.inventory.card.CardMenu;
@@ -9,15 +10,11 @@ import io.github.steaf23.bingoreloaded.tasks.GameTask;
 import org.jetbrains.annotations.NotNull;
 
 public class LockoutTaskCard extends TaskCard {
-    public int teamCount;
-    public int currentMaxTasks;
     private final BingoSession session;
     private final BingoTeamContainer teams;
 
     public LockoutTaskCard(@NotNull CardMenu menu, CardSize size, BingoSession session, BingoTeamContainer teams) {
         super(menu, size);
-        this.currentMaxTasks = size.fullCardSize;
-        this.teamCount = teams.teamCount();
         this.session = session;
         this.teams = teams;
         menu.setInfo(BingoMessage.INFO_LOCKOUT_NAME.asPhrase(), BingoMessage.INFO_LOCKOUT_DESC.asMultiline());
@@ -25,21 +22,28 @@ public class LockoutTaskCard extends TaskCard {
 
     @Override
     public boolean hasTeamWon(BingoTeam team) {
-        BingoTeam leadingTeam = this.teams.getLeadingTeam();
-        BingoTeam losingTeam = this.teams.getLosingTeam();
-        int itemsLeft = this.size.fullCardSize - this.teams.getTotalCompleteCount();
-        if (itemsLeft + losingTeam.getCompleteCount() < leadingTeam.getCompleteCount()) {
-            this.dropTeam(losingTeam, this.session);
+        int open = (int)this.getTasks().stream().filter(t -> !t.isCompleted() && !t.isVoided()).count();
+        int lead = this.teams.getLeadingTeam().getCompleteCount();
+
+        // 剩下的全拿到也追不上的队伍都要淘汰
+        for (BingoTeam other : List.copyOf(this.teams.getTeams())) {
+            if (!other.outOfTheGame && open + other.getCompleteCount() < lead) {
+                this.dropTeam(other, this.session);
+            }
         }
 
-        if (this.teamCount < 2) {
-            return true;
-        } else if (this.teamCount > 2) {
+        long teamsLeft = this.teams.getTeams().stream().filter(t -> !t.outOfTheGame).count();
+        if (team.outOfTheGame || teamsLeft > 2) {
             return false;
-        } else {
-            int completeCount = team.getCompleteCount();
-            return completeCount > this.currentMaxTasks / 2;
         }
+
+        long validTasks = this.getTasks().stream().filter(t -> !t.isVoided()).count();
+        return teamsLeft < 2 || team.getCompleteCount() > validTasks / 2;
+    }
+
+    /** 每个任务都有了归属或已作废。 */
+    public boolean isFinished() {
+        return this.getTasks().stream().allMatch(t -> t.isCompleted() || t.isVoided());
     }
 
     public LockoutTaskCard copy() {
@@ -57,13 +61,10 @@ public class LockoutTaskCard extends TaskCard {
             team.outOfTheGame = true;
 
             for (GameTask task : this.getTasks()) {
-                if (task.isCompleted() && team.getMembers().contains(task.getCompletedBy().orElse(null))) {
+                if (task.isCompletedBy(team)) {
                     task.setVoided(true);
-                    this.currentMaxTasks--;
                 }
             }
-
-            this.teamCount--;
         }
     }
 }

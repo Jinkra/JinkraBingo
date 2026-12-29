@@ -27,12 +27,21 @@ public abstract class GameTimer {
     }
 
     public void start() {
+        this.schedule(this.getStartDelay());
+    }
+
+    /** 从停下的时间接着走。 */
+    public void resume() {
+        this.schedule(this.getUpdateInterval());
+    }
+
+    private void schedule(int delay) {
         this.stop();
         this.task = Bukkit.getScheduler()
             .runTaskTimer(
                 BingoReloaded.getPlugin(BingoReloaded.class),
                 () -> this.updateTime(this.time + (long)this.getStep()),
-                (long)this.getStartDelay(),
+                (long)delay,
                 (long)this.getUpdateInterval()
             );
     }

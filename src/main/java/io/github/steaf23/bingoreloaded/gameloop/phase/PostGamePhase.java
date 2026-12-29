@@ -1,5 +1,6 @@
 package io.github.steaf23.bingoreloaded.gameloop.phase;
 
+import io.github.steaf23.bingoreloaded.slatt.SlattLobby;
 import io.github.steaf23.bingoreloaded.BingoReloaded;
 import io.github.steaf23.bingoreloaded.data.BingoMessage;
 import io.github.steaf23.bingoreloaded.data.config.BingoOptions;
@@ -12,13 +13,10 @@ import io.github.steaf23.bingoreloaded.player.team.BingoTeam;
 import io.github.steaf23.bingoreloaded.settings.PlayerKit;
 import io.github.steaf23.bingoreloaded.util.timer.CountdownTimer;
 import io.github.steaf23.playerdisplay.util.ConsoleMessenger;
-import java.util.ArrayList;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -53,6 +51,8 @@ public class PostGamePhase implements GamePhase {
 
     @Override
     public void end() {
+        this.timer.stop();
+
         for (BingoTeam team : this.session.teamManager.getActiveTeams()) {
             team.setCard(null);
         }
@@ -118,14 +118,11 @@ public class PostGamePhase implements GamePhase {
     }
 
     private void teleportPlayersToLobby() {
-        String lobbyName = BingoReloaded.getInstance().config().getOptionValue(BingoOptions.SLATT_LOBBY_WORLD);
-        World lobby = lobbyName == null ? null : Bukkit.getWorld(lobbyName);
-        if (lobby != null) {
-            Location spawnLocation = new Location(lobby, -35.0, 142.0, -50.0);
+        // 主世界、下界、末地里的人都要送走，否则世界卸载不掉
+        Location lobby = SlattLobby.location(BingoReloaded.getInstance().config());
 
-            for (Player p : new ArrayList<>(this.session.getOverworld().getPlayers())) {
-                p.teleport(spawnLocation);
-            }
+        for (Player p : this.session.getPlayersInWorld()) {
+            SlattLobby.send(p, lobby);
         }
     }
 

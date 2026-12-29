@@ -36,11 +36,6 @@ public class BingoTeamContainer implements Iterable<BingoTeam> {
         return leadingTeam.orElse(null);
     }
 
-    public BingoTeam getLosingTeam() {
-        Optional<BingoTeam> losingTeam = this.teams.stream().min(Comparator.comparingInt(BingoTeam::getCompleteCount));
-        return losingTeam.orElse(null);
-    }
-
     public int getTotalCompleteCount() {
         int count = 0;
 

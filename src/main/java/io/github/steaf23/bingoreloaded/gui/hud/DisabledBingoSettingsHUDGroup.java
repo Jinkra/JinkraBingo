@@ -1,5 +1,6 @@
 package io.github.steaf23.bingoreloaded.gui.hud;
 
+import io.github.steaf23.bingoreloaded.gameloop.BingoSession;
 import io.github.steaf23.bingoreloaded.data.config.BingoConfigurationData;
 import io.github.steaf23.bingoreloaded.settings.BingoSettings;
 import io.github.steaf23.playerdisplay.scoreboard.HUDRegistry;
@@ -9,8 +10,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public class DisabledBingoSettingsHUDGroup extends BingoSettingsHUDGroup {
-    public DisabledBingoSettingsHUDGroup(HUDRegistry registry) {
-        super(registry);
+    public DisabledBingoSettingsHUDGroup(HUDRegistry registry, BingoSession session) {
+        super(registry, session);
     }
 
     @Override

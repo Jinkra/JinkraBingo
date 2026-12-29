@@ -14,5 +14,8 @@ public interface HotswapTaskHolder {
 
     int getCurrentTime();
 
+    /** 剩余时间占多少，0 到 1；没有在计时返回 -1。 */
+    float getTimeLeft();
+
     ItemTemplate convertToItem();
 }

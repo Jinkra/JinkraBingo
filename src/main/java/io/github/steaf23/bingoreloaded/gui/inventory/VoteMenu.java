@@ -21,7 +21,7 @@ public class VoteMenu extends BasicMenu {
     private final PregameLobby lobby;
     private static final int[][] categoryPositions = new int[][]{{4}, {3, 5}, {2, 4, 6}, {1, 3, 5, 7}};
     private static final ItemTemplate EXIT = new ItemTemplate(
-        8, Material.BARRIER, BingoMessage.MENU_EXIT.asPhrase().color(NamedTextColor.RED).decorate(TextDecoration.BOLD)
+        8, Material.ARROW, BingoMessage.MENU_EXIT.asPhrase().color(NamedTextColor.RED).decorate(TextDecoration.BOLD)
     );
 
     public VoteMenu(MenuBoard menuBoard, BingoConfigurationData.VoteList voteList, PregameLobby lobbyPhase) {
@@ -56,11 +56,28 @@ public class VoteMenu extends BasicMenu {
                             itemIndex,
                             Material.LIME_CONCRETE,
                             BingoGamemode.REGULAR.asComponent().decorate(TextDecoration.BOLD),
-                            BingoMessage.INFO_REGULAR_DESC.asMultiline()
+                            Component.text("完成任务得 1 分，丢了扣 1 分，连线另外加分")
                         ),
                         args -> {
                             HumanEntity player = args.player();
                             this.lobby.voteGamemode("regular", player);
+                            gamemodeOptions.close(player);
+                        }
+                    );
+                    itemIndex++;
+                }
+
+                if (voteList.gamemodes().contains("line")) {
+                    gamemodeOptions.addAction(
+                        new ItemTemplate(
+                            itemIndex,
+                            Material.YELLOW_CONCRETE,
+                            BingoGamemode.LINE.asComponent().decorate(TextDecoration.BOLD),
+                            BingoMessage.INFO_REGULAR_DESC.asMultiline()
+                        ),
+                        args -> {
+                            HumanEntity player = args.player();
+                            this.lobby.voteGamemode("line", player);
                             gamemodeOptions.close(player);
                         }
                     );
@@ -286,6 +303,10 @@ public class VoteMenu extends BasicMenu {
             }
 
             this.addCloseAction(EXIT.copyToSlot(0, 2));
+
+            for (int slot = 0; slot < 27; slot++) {
+                this.addItem(BLANK.copyToSlot(slot), false);
+            }
         }
     }
 }

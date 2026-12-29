@@ -26,6 +26,8 @@ public class BingoSettingsBuilder {
     private boolean expireHotswapTasks;
     private int completeGoal;
     private boolean differentCardPerTeam;
+    private int winScore;
+    private int lineGoal;
 
     public BingoSettingsBuilder(BingoSession session) {
         this.session = session;
@@ -40,13 +42,16 @@ public class BingoSettingsBuilder {
             this.cardSize = def.size();
             this.cardSeed = def.seed();
             this.kit = def.kit();
-            this.effects = def.effects();
+            this.effects = EnumSet.copyOf(def.effects());
             this.maxTeamSize = def.maxTeamSize();
             this.countdownGameDuration = def.countdownDuration();
             this.countdownType = def.countdownType();
             this.hotswapGoal = def.hotswapGoal();
+            this.expireHotswapTasks = def.expireHotswapTasks();
             this.completeGoal = def.completeGoal();
             this.differentCardPerTeam = def.differentCardPerTeam();
+            this.winScore = def.winScore();
+            this.lineGoal = def.lineGoal();
         }
     }
 
@@ -56,13 +61,16 @@ public class BingoSettingsBuilder {
         this.cardSize = settings.size();
         this.cardSeed = settings.seed();
         this.kit = settings.kit();
-        this.effects = settings.effects();
+        this.effects = EnumSet.copyOf(settings.effects());
         this.maxTeamSize = settings.maxTeamSize();
         this.countdownGameDuration = settings.countdownDuration();
         this.countdownType = settings.countdownType();
         this.hotswapGoal = settings.hotswapGoal();
+        this.expireHotswapTasks = settings.expireHotswapTasks();
         this.completeGoal = settings.completeGoal();
         this.differentCardPerTeam = settings.differentCardPerTeam();
+        this.winScore = settings.winScore();
+        this.lineGoal = settings.lineGoal();
         this.settingsUpdated();
     }
 
@@ -139,7 +147,7 @@ public class BingoSettingsBuilder {
     }
 
     public BingoSettingsBuilder effects(EnumSet<EffectOptionFlags> effects) {
-        this.effects = effects;
+        this.effects = EnumSet.copyOf(effects);
         this.settingsUpdated();
         return this;
     }
@@ -218,6 +226,28 @@ public class BingoSettingsBuilder {
         return this;
     }
 
+    /** 比分模式先到多少分获胜。 */
+    public BingoSettingsBuilder winScore(int winScore) {
+        int value = Math.max(1, winScore);
+        if (this.winScore != value) {
+            this.winScore = value;
+            this.settingsUpdated();
+        }
+
+        return this;
+    }
+
+    /** 连线模式先连成几条线获胜。 */
+    public BingoSettingsBuilder lineGoal(int lineGoal) {
+        int value = Math.max(1, lineGoal);
+        if (this.lineGoal != value) {
+            this.lineGoal = value;
+            this.settingsUpdated();
+        }
+
+        return this;
+    }
+
     public BingoSettings view() {
         return new BingoSettings(
             this.card,
@@ -225,14 +255,16 @@ public class BingoSettingsBuilder {
             this.cardSize,
             this.cardSeed,
             this.kit,
-            this.effects,
+            EnumSet.copyOf(this.effects),
             this.maxTeamSize,
             this.countdownType,
             this.countdownGameDuration,
             this.hotswapGoal,
             this.expireHotswapTasks,
             this.completeGoal,
-            this.differentCardPerTeam
+            this.differentCardPerTeam,
+            this.winScore,
+            this.lineGoal
         );
     }
 

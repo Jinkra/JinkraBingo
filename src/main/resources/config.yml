@@ -87,6 +87,7 @@ preventLobbyGriefing: true
 voteList:
   gamemodes:
   - regular
+  - line
   - lockout
   - complete
   - hotswap

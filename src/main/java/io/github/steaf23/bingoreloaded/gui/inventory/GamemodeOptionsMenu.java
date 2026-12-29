@@ -4,184 +4,121 @@ import io.github.steaf23.bingoreloaded.cards.CardSize;
 import io.github.steaf23.bingoreloaded.data.BingoMessage;
 import io.github.steaf23.bingoreloaded.gameloop.BingoSession;
 import io.github.steaf23.bingoreloaded.settings.BingoGamemode;
+import io.github.steaf23.bingoreloaded.settings.BingoSettings;
 import io.github.steaf23.bingoreloaded.settings.BingoSettingsBuilder;
-import io.github.steaf23.playerdisplay.PlayerDisplay;
-import io.github.steaf23.playerdisplay.inventory.BasicMenu;
-import io.github.steaf23.playerdisplay.inventory.Menu;
+import io.github.steaf23.bingoreloaded.slatt.SlattMenu;
+import io.github.steaf23.bingoreloaded.slatt.SlattUi;
 import io.github.steaf23.playerdisplay.inventory.MenuBoard;
 import io.github.steaf23.playerdisplay.inventory.item.ItemTemplate;
-import io.github.steaf23.playerdisplay.inventory.item.action.ComboBoxButtonAction;
 import io.github.steaf23.playerdisplay.inventory.item.action.SpinBoxButtonAction;
-import io.github.steaf23.playerdisplay.inventory.item.action.ToggleButtonAction;
-import io.github.steaf23.playerdisplay.util.ComponentUtils;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.TextComponent;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
-import org.bukkit.entity.HumanEntity;
 
-public class GamemodeOptionsMenu extends BasicMenu {
-    private final BingoSession session;
+/** 游戏模式：上排选模式，下排是当前模式能调的选项。 */
+public class GamemodeOptionsMenu extends SlattMenu {
+    private final BingoSettingsBuilder settings;
 
     public GamemodeOptionsMenu(MenuBoard menuBoard, BingoSession session) {
-        super(menuBoard, Component.text("Select Gamemode"), 1);
-        this.session = session;
-        this.addAction(
-            new ItemTemplate(1, Material.LIME_CONCRETE, BasicMenu.applyTitleFormat(BingoMessage.MODE_REGULAR.asPhrase())),
-            arguments -> this.selectGamemode(arguments.player(), BingoGamemode.REGULAR)
-        );
-        this.addAction(
-            new ItemTemplate(3, Material.MAGENTA_CONCRETE, BasicMenu.applyTitleFormat(BingoMessage.MODE_LOCKOUT.asPhrase())),
-            arguments -> this.selectGamemode(arguments.player(), BingoGamemode.LOCKOUT)
-        );
-        this.addAction(
-            new ItemTemplate(5, Material.LIGHT_BLUE_CONCRETE, BasicMenu.applyTitleFormat(BingoMessage.MODE_COMPLETE.asPhrase())),
-            arguments -> this.selectGamemode(arguments.player(), BingoGamemode.COMPLETE)
-        );
-        this.addAction(
-            new ItemTemplate(7, Material.ORANGE_CONCRETE, BasicMenu.applyTitleFormat(BingoMessage.MODE_HOTSWAP.asPhrase())),
-            arguments -> this.selectGamemode(arguments.player(), BingoGamemode.HOTSWAP)
-        );
+        super(menuBoard, "游戏模式", 5);
+        this.settings = session.settingsBuilder;
     }
 
-    public void selectGamemode(HumanEntity player, BingoGamemode chosenMode) {
-        BasicMenu optionMenu = new BasicMenu(this.getMenuBoard(), Component.text("Select Gamemode Options"), 1);
-        List<Consumer<BingoSettingsBuilder>> additionalOptions = new ArrayList<>();
-        Component toggleInput = Menu.INPUT_LEFT_CLICK.append((Component)Component.text("toggle option"));
-        ItemTemplate cardSizeItem = new ComboBoxButtonAction.Builder(
-                "3", new ItemTemplate(Material.RABBIT_HIDE, BasicMenu.applyTitleFormat("Small card (3x3)")).addDescription("input", 10, toggleInput)
-            )
-            .addOption("5", new ItemTemplate(Material.LEATHER, BasicMenu.applyTitleFormat("Big card (5x5)")).addDescription("input", 10, toggleInput))
-            .buildItem(3, this.session.settingsBuilder.view().size() == CardSize.X5 ? "5" : "3");
-        optionMenu.addItem(cardSizeItem);
-        if (chosenMode == BingoGamemode.COMPLETE) {
-            int completeGoal = this.session.settingsBuilder.view().completeGoal();
-            ItemTemplate completeGoalItem = new ItemTemplate(
-                5,
-                Material.RECOVERY_COMPASS,
-                BasicMenu.applyTitleFormat("Complete-X Win Score"),
-                Component.text("Complete " + completeGoal + " tasks to win complete-x."),
-                Component.text("Only effective if countdown mode is disabled")
-            );
-            SpinBoxButtonAction goalAction = new SpinBoxButtonAction(
-                1,
-                64,
-                completeGoal,
-                value -> {
-                    this.session.settingsBuilder.completeGoal(value);
-                    completeGoalItem.setLore(
-                        ComponentUtils.createComponentsFromString(
-                            "Complete " + value + " tasks to win complete-x.", "Only effective if countdown mode is disabled"
-                        )
-                    );
-                }
-            );
-            optionMenu.addAction(completeGoalItem, goalAction);
-        } else if (chosenMode == BingoGamemode.HOTSWAP) {
-            int hotswapGoal = this.session.settingsBuilder.view().hotswapGoal();
-            ItemTemplate hotswapGoalItem = new ItemTemplate(
-                5,
-                Material.FIRE_CHARGE,
-                BasicMenu.applyTitleFormat("Hot-Swap Win Score"),
-                Component.text("Complete " + hotswapGoal + " tasks to win hot-swap."),
-                Component.text("Only effective if countdown mode is disabled")
-            );
-            SpinBoxButtonAction goalAction = new SpinBoxButtonAction(
-                1,
-                64,
-                hotswapGoal,
-                value -> {
-                    this.session.settingsBuilder.hotswapGoal(value);
-                    hotswapGoalItem.setLore(
-                        ComponentUtils.createComponentsFromString(
-                            "Complete " + value + " tasks to win hot-swap.", "Only effective if countdown mode is disabled"
-                        )
-                    );
-                }
-            );
-            optionMenu.addAction(hotswapGoalItem, goalAction);
-            additionalOptions.add(settings -> settings.hotswapGoal(goalAction.getValue()));
-            boolean expireTasks = this.session.settingsBuilder.view().expireHotswapTasks();
-            ItemTemplate hotswapExpireItem = new ItemTemplate(6, Material.ROTTEN_FLESH, BasicMenu.applyTitleFormat("Expire tasks automatically"));
-            updateExpireTasksEnabledVisual(hotswapExpireItem, expireTasks);
-            ToggleButtonAction toggleExpireTasksAction = new ToggleButtonAction(expireTasks, newValue -> {
-                this.session.settingsBuilder.expireHotswapTasks(newValue);
-                updateExpireTasksEnabledVisual(hotswapExpireItem, newValue);
-            });
-            optionMenu.addAction(hotswapExpireItem, toggleExpireTasksAction);
-            additionalOptions.add(settings -> settings.expireHotswapTasks(toggleExpireTasksAction.getValue()));
-        }
-
-        if (chosenMode == BingoGamemode.REGULAR || chosenMode == BingoGamemode.COMPLETE) {
-            int slot = chosenMode == BingoGamemode.REGULAR ? 5 : 6;
-            boolean separateGeneration = this.session.settingsBuilder.view().differentCardPerTeam();
-            ItemTemplate separateGenerationItem = new ItemTemplate(
-                slot, Material.GLOBE_BANNER_PATTERN, BasicMenu.applyTitleFormat("Different cards generated per team")
-            );
-            updateSeparateGenerationVisual(separateGenerationItem, separateGeneration);
-            ToggleButtonAction separateGenerationAction = new ToggleButtonAction(separateGeneration, newValue -> {
-                this.session.settingsBuilder.differentCardPerTeam(newValue);
-                updateSeparateGenerationVisual(separateGenerationItem, newValue);
-            });
-            optionMenu.addAction(separateGenerationItem, separateGenerationAction);
-            additionalOptions.add(settings -> settings.differentCardPerTeam(separateGenerationAction.getValue()));
-        }
-
-        optionMenu.addCloseAction(
-            new ItemTemplate(0, Material.REDSTONE, BingoMessage.MENU_EXIT.asPhrase().color(NamedTextColor.RED).decorate(TextDecoration.BOLD))
+    @Override
+    protected void draw() {
+        BingoSettings view = this.settings.view();
+        this.addMode(
+            9,
+            Material.LIME_CONCRETE,
+            BingoGamemode.REGULAR,
+            SlattUi.text("完成任务得 1 分，丢了扣 1 分", SlattUi.TEXT),
+            SlattUi.text("连线按先后加 5、4、3、1 分", SlattUi.TEXT),
+            SlattUi.text("先到 " + view.winScore() + " 分获胜", SlattUi.TEXT)
         );
-        optionMenu.addAction(getSaveButton(chosenMode, 8), args -> {
-            CardSize size = CardSize.X5;
-            if (cardSizeItem.getAction() instanceof ComboBoxButtonAction comboAction) {
-                size = comboAction.getSelectedOptionName().equals("5") ? CardSize.X5 : CardSize.X3;
+        this.addMode(
+            11,
+            Material.YELLOW_CONCRETE,
+            BingoGamemode.LINE,
+            SlattUi.text((view.effectiveLineGoal() == 1 ? "先连成一条线" : "先连成 " + view.effectiveLineGoal() + " 条线") + "的队伍获胜", SlattUi.TEXT),
+            SlattUi.text("横、竖、斜都算，完成后丢了也没关系", SlattUi.TEXT)
+        );
+        this.addMode(13, Material.PURPLE_CONCRETE, BingoGamemode.LOCKOUT, BingoMessage.INFO_LOCKOUT_DESC.asMultiline());
+        this.addMode(15, Material.LIGHT_BLUE_CONCRETE, BingoGamemode.COMPLETE, BingoMessage.INFO_COMPLETE_DESC.asMultiline());
+        this.addMode(17, Material.ORANGE_CONCRETE, BingoGamemode.HOTSWAP, BingoMessage.INFO_HOTSWAP_DESC_ANY.asMultiline(Component.text(view.hotswapGoal())));
+        boolean big = view.size() == CardSize.X5;
+        this.addAction(
+            SlattUi.button(29, big ? Material.LEATHER : Material.RABBIT_HIDE, "卡片大小", SlattUi.field("现在", big ? "5x5" : "3x3"), SlattUi.hint("点击切换")), args -> {
+                this.settings.cardSize(big ? CardSize.X3 : CardSize.X5);
+                this.refresh();
             }
+        );
+        if (view.mode() == BingoGamemode.REGULAR) {
+            this.addAction(
+                SlattUi.button(31, Material.TARGET, "目标分数", SlattUi.field("现在", view.winScore() + " 分"), SlattUi.text("先到这个分数的队伍获胜", SlattUi.MUTED)),
+                new SpinBoxButtonAction(1, 200, view.winScore(), value -> {
+                    this.settings.winScore(value);
+                    this.refresh();
+                })
+            );
+        } else if (view.mode() == BingoGamemode.LINE) {
+            this.addAction(
+                SlattUi.button(31, Material.TARGET, "连线数", SlattUi.field("现在", view.effectiveLineGoal() + " 条"), SlattUi.text("先连成这么多条线的队伍获胜", SlattUi.MUTED)),
+                new SpinBoxButtonAction(1, view.size().size * 2 + 2, view.effectiveLineGoal(), value -> {
+                    this.settings.lineGoal(value);
+                    this.refresh();
+                })
+            );
+        } else if (view.mode() == BingoGamemode.COMPLETE) {
+            this.addGoal(view.completeGoal(), view.size().fullCardSize, this.settings::completeGoal);
+        } else if (view.mode() == BingoGamemode.HOTSWAP) {
+            this.addGoal(view.hotswapGoal(), 64, this.settings::hotswapGoal);
+            this.addToggle(33, Material.CLOCK, "任务自动过期", "没完成的任务过一段时间也会换掉", view.expireHotswapTasks(), this.settings::expireHotswapTasks);
+        }
 
-            this.session.settingsBuilder.mode(chosenMode);
-            this.session.settingsBuilder.cardSize(size);
+        if (view.mode() == BingoGamemode.REGULAR || view.mode() == BingoGamemode.LINE || view.mode() == BingoGamemode.COMPLETE) {
+            this.addToggle(33, Material.GLOBE_BANNER_PATTERN, "各队卡片不同", "关闭时所有队伍用同一张卡", view.differentCardPerTeam(), this.settings::differentCardPerTeam);
+        }
 
-            for (Consumer<BingoSettingsBuilder> option : additionalOptions) {
-                option.accept(this.session.settingsBuilder);
-            }
+        this.backButton(40);
+    }
 
-            optionMenu.close(player);
-            this.close(player);
+    private void addMode(int slot, Material icon, BingoGamemode mode, Component... description) {
+        boolean selected = this.settings.view().mode() == mode;
+        ItemTemplate item = new ItemTemplate(slot, icon, mode.asComponent().decorate(TextDecoration.BOLD), description)
+            .addDescription("status", 5, selected ? SlattUi.text("✔ 正在使用", SlattUi.GOOD) : SlattUi.hint("点击使用"))
+            .setGlowing(selected);
+        this.addAction(item, args -> {
+            this.settings.mode(mode);
+            this.refresh();
         });
-        optionMenu.open(player, true);
     }
 
-    private static void updateExpireTasksEnabledVisual(ItemTemplate item, boolean enabled) {
-        if (enabled) {
-            item.setLore(
-                Component.text("Tasks always expire when they get completed, however..."),
-                PlayerDisplay.MINI_BUILDER.deserialize("Tasks <red>EXPIRE</red> automatically after some random amount of time")
-            );
-        } else {
-            item.setLore(
-                Component.text("Tasks always expire when they get completed, however..."),
-                PlayerDisplay.MINI_BUILDER.deserialize("Tasks <gray>DO NOT EXPIRE</gray> automatically after some random amount of time")
-            );
-        }
+    private void addGoal(int current, int max, Consumer<Integer> onChange) {
+        this.addAction(
+            SlattUi.button(31, Material.TARGET, "获胜目标", SlattUi.field("现在", "完成 " + current + " 项"), SlattUi.text("先完成这么多项的队伍获胜", SlattUi.MUTED)),
+            new SpinBoxButtonAction(1, max, current, value -> {
+                onChange.accept(value);
+                this.refresh();
+            })
+        );
     }
 
-    private static void updateSeparateGenerationVisual(ItemTemplate item, boolean enabled) {
-        if (enabled) {
-            item.setLore(PlayerDisplay.MINI_BUILDER.deserialize("Different teams get <red>DIFFERENT</red> cards"));
-        } else {
-            item.setLore(PlayerDisplay.MINI_BUILDER.deserialize("Different teams get <gray>THE SAME</gray> cards"));
-        }
-    }
-
-    private static ItemTemplate getSaveButton(BingoGamemode mode, int slot) {
-        return new ItemTemplate(
-            slot,
-            Material.EMERALD,
-            ((TextComponent)((TextComponent)((TextComponent)Component.text("Play ").color(NamedTextColor.GREEN)).decorate(TextDecoration.BOLD))
-                    .append(mode.asComponent()))
-                .append(Component.text(" with selected options"))
+    private void addToggle(int slot, Material icon, String name, String description, boolean enabled, Consumer<Boolean> onChange) {
+        this.addAction(
+            SlattUi.button(
+                    slot,
+                    icon,
+                    name,
+                    SlattUi.text(description, SlattUi.MUTED),
+                    SlattUi.field("现在", enabled ? SlattUi.text("已开启", SlattUi.GOOD) : SlattUi.none("已关闭")),
+                    SlattUi.hint("点击切换")
+                )
+                .setGlowing(enabled),
+            args -> {
+                onChange.accept(!enabled);
+                this.refresh();
+            }
         );
     }
 }

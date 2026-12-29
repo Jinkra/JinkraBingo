@@ -20,21 +20,27 @@ public abstract class PlayerHUDGroup {
     protected abstract PlayerHUD createHUDForPlayer(Player var1);
 
     public void addPlayer(Player player) {
-        PlayerHUD hud = this.createHUDForPlayer(player);
-        if (!this.huds.stream().anyMatch(other -> hud.getPlayerId().equals(other.getPlayerId()))) {
+        if (this.huds.stream().noneMatch(other -> player.getUniqueId().equals(other.getPlayerId()))) {
+            PlayerHUD hud = this.createHUDForPlayer(player);
             this.registry.addPlayerHUD(hud);
             this.huds.add(hud);
         }
     }
 
     public void removePlayer(Player player) {
-        this.registry.removePlayerHUD(player.getUniqueId());
-        this.huds.removeIf(h -> h.getPlayerId().equals(player.getUniqueId()));
+        this.huds.removeIf(h -> {
+            if (h.getPlayerId().equals(player.getUniqueId())) {
+                this.registry.removeHUD(h);
+                return true;
+            } else {
+                return false;
+            }
+        });
     }
 
     public void removeAllPlayers() {
         for (PlayerHUD hud : this.huds) {
-            this.registry.removePlayerHUD(hud.getPlayerId());
+            this.registry.removeHUD(hud);
         }
 
         this.huds.clear();

@@ -1,5 +1,7 @@
 package io.github.steaf23.bingoreloaded.tasks.tracker;
 
+import org.bukkit.GameMode;
+import io.github.steaf23.bingoreloaded.slatt.SlattItemWatcher;
 import io.github.steaf23.bingoreloaded.BingoReloaded;
 import io.github.steaf23.bingoreloaded.cards.TaskCard;
 import io.github.steaf23.bingoreloaded.data.config.BingoOptions;
@@ -29,9 +31,7 @@ import org.bukkit.Registry;
 import org.bukkit.advancement.AdvancementProgress;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityPickupItemEvent;
-import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryType.SlotType;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerStatisticIncrementEvent;
@@ -144,15 +144,47 @@ public class TaskProgressTracker {
         this.statisticTracker.handleStatisticIncrement(event, this.game);
     }
 
+    /** 检查玩家身上所有物品能否完成任务，桶装水、岩浆这类不经过背包点击的物品也算。 */
+    public void scanCarriedItems(BingoParticipant participant) {
+        Player player = participant.sessionPlayer().orElse(null);
+        if (this.getValidParticipant(player) == null || player.isDead() || player.getGameMode() == GameMode.SPECTATOR) {
+            return;
+        }
+
+        Set<Material> wanted = new HashSet<>();
+        if (this.game.getDeathMatchTask() != null) {
+            wanted.add(this.game.getDeathMatchTask().material);
+        } else {
+            for (GameTask task : this.progressMap.keySet()) {
+                if (task.type == GameTask.TaskType.ITEM) {
+                    wanted.add(((ItemTask)task.data).material());
+                }
+            }
+        }
+
+        for (ItemStack stack : SlattItemWatcher.carriedItems(player)) {
+            if (this.game.hasEnded()) {
+                return;
+            }
+
+            if (wanted.contains(stack.getType())) {
+                this.completeItemSlot(stack, participant);
+            }
+        }
+    }
+
     private ItemStack completeItemSlot(ItemStack item, BingoParticipant participant) {
+        if (this.game.hasEnded() || item == null || SlattItemWatcher.isKitItem(item)) {
+            return item;
+        }
+
         if (participant != null && participant.getTeam() != null) {
             if (participant.getTeam().outOfTheGame) {
                 return item;
             } else {
                 GameTask deathMatchTask = this.game.getDeathMatchTask();
                 if (deathMatchTask != null) {
-                    if (item.getType().equals(deathMatchTask.material)) {
-                        deathMatchTask.complete(participant, this.game.getGameTime());
+                    if (item.getType().equals(deathMatchTask.material) && deathMatchTask.complete(participant, this.game.getGameTime())) {
                         BingoDeathmatchTaskCompletedEvent slotEvent = new BingoDeathmatchTaskCompletedEvent(participant.getSession(), deathMatchTask);
                         Bukkit.getPluginManager().callEvent(slotEvent);
                     }
@@ -218,23 +250,7 @@ public class TaskProgressTracker {
         if (event.getWhoClicked() instanceof Player player) {
             BingoParticipant participant = this.getValidParticipant(player);
             if (participant != null) {
-                if (event.getSlotType() == SlotType.RESULT && event.getClick() != ClickType.SHIFT_LEFT) {
-                    BingoReloaded.scheduleTask(task -> {
-                        ItemStack resultStack = player.getItemOnCursor();
-                        this.completeItemSlot(resultStack, participant);
-                    });
-                } else {
-                    BingoReloaded.scheduleTask(task -> {
-                        for (ItemStack stack : player.getInventory().getContents()) {
-                            if (stack != null) {
-                                this.completeItemSlot(stack, participant);
-                            }
-                        }
-
-                        ItemStack stackx = player.getItemOnCursor();
-                        this.completeItemSlot(stackx, participant);
-                    });
-                }
+                BingoReloaded.scheduleTask(task -> this.scanCarriedItems(participant));
             }
         }
     }
@@ -291,19 +307,33 @@ public class TaskProgressTracker {
             BingoParticipant player = progress.participant;
             if (!(player.getSession().getPhase() instanceof BingoGame)) {
                 return false;
-            } else if (!task.complete(player, this.game.getGameTime())) {
-                return false;
-            } else {
-                if (player.getTeam() == null) {
-                    ConsoleMessenger.bug("Player " + player.getName() + " is not in a valid team!", this);
-                }
-
-                player.getTeam().getCard().ifPresent(card -> card.handleTaskCompleted(player, task, this.game.getGameTime()));
-                BingoTaskProgressCompletedEvent progressCompletedEvent = new BingoTaskProgressCompletedEvent(player.getSession(), task);
-                Bukkit.getPluginManager().callEvent(progressCompletedEvent);
-                return true;
             }
+
+            return this.markComplete(task, player);
         }
+    }
+
+    /** 裁判直接判完成，不看物品。 */
+    public void completeTask(GameTask task, BingoParticipant participant) {
+        if (this.markComplete(task, participant)) {
+            this.removeTask(task);
+        }
+    }
+
+    private boolean markComplete(GameTask task, BingoParticipant player) {
+        if (!task.complete(player, this.game.getGameTime())) {
+            return false;
+        }
+
+        if (player.getTeam() == null) {
+            ConsoleMessenger.bug("Player " + player.getName() + " is not in a valid team!", this);
+            return true;
+        }
+
+        player.getTeam().getCard().ifPresent(card -> card.handleTaskCompleted(player, task, this.game.getGameTime()));
+        BingoTaskProgressCompletedEvent progressCompletedEvent = new BingoTaskProgressCompletedEvent(player.getSession(), task);
+        Bukkit.getPluginManager().callEvent(progressCompletedEvent);
+        return true;
     }
 
     @Nullable
@@ -313,7 +343,7 @@ public class TaskProgressTracker {
 
     @Nullable
     private BingoParticipant getValidParticipant(@Nullable Player player) {
-        if (player == null) {
+        if (player == null || this.game.isPaused()) {
             return null;
         } else if (!this.game.getSession().hasPlayer(player)) {
             return null;

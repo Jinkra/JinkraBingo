@@ -46,6 +46,12 @@ public class BasicMenu implements Menu {
         this.title = initialTitle;
     }
 
+    /** 标题原样显示，不加插件前缀。 */
+    protected BasicMenu(MenuBoard manager, int rows, Component plainTitle) {
+        this(manager, Bukkit.createInventory(null, rows * 9, plainTitle));
+        this.title = plainTitle;
+    }
+
     public BasicMenu(MenuBoard manager, Component initialTitle, boolean usePrefix) {
         this(
             manager,
@@ -147,6 +153,7 @@ public class BasicMenu implements Menu {
     }
 
     public BasicMenu removeItem(int slotIdx) {
+        this.itemGroup.items.removeIf(item -> item.getSlot() == slotIdx);
         this.getInventory().setItem(slotIdx, null);
         return this;
     }

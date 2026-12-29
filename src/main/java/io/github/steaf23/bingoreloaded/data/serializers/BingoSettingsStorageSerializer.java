@@ -1,5 +1,7 @@
 package io.github.steaf23.bingoreloaded.data.serializers;
 
+import io.github.steaf23.bingoreloaded.BingoReloaded;
+import io.github.steaf23.bingoreloaded.data.config.BingoOptions;
 import io.github.steaf23.bingoreloaded.cards.CardSize;
 import io.github.steaf23.bingoreloaded.data.core.DataStorage;
 import io.github.steaf23.bingoreloaded.data.core.tag.DataStorageSerializer;
@@ -29,6 +31,8 @@ public class BingoSettingsStorageSerializer implements DataStorageSerializer<Bin
         storage.setBoolean("expire_hotswap_tasks", value.expireHotswapTasks());
         storage.setInt("complete_goal", value.completeGoal());
         storage.setBoolean("different_card_per_team", value.differentCardPerTeam());
+        storage.setInt("win_score", value.winScore());
+        storage.setInt("line_goal", value.lineGoal());
     }
 
     @Nullable
@@ -47,7 +51,10 @@ public class BingoSettingsStorageSerializer implements DataStorageSerializer<Bin
             storage.getInt("hotswap_goal", 10),
             storage.getBoolean("expire_hotswap_tasks", true),
             storage.getInt("complete_goal", size.fullCardSize),
-            storage.getBoolean("different_card_per_team", false)
+            storage.getBoolean("different_card_per_team", false),
+            // 旧预设没存过目标分，用配置文件里的
+            storage.getInt("win_score", BingoReloaded.getInstance().config().getOptionValue(BingoOptions.SLATT_WIN_SCORE)),
+            storage.getInt("line_goal", 1)
         );
     }
 

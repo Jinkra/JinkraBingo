@@ -32,6 +32,8 @@ public class TaskGenerator {
         for (String listName : cardsData.getListNames(settings.cardName)) {
             List<TaskData> tasks = new ArrayList<>(listsData.getTasks(listName, settings.includeStatistics, settings.includeAdvancements));
             if (!tasks.isEmpty()) {
+                // 读出来的顺序每次启动都可能不同，先排好，同一个种子才会出同一张卡
+                tasks.sort(java.util.Comparator.comparing(Object::toString));
                 Collections.shuffle(tasks, shuffler);
                 taskMap.put(listName, tasks);
             }

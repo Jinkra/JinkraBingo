@@ -111,7 +111,7 @@ menu:
     effects: "玩家效果"
     vote: "投票选择设置"
     modes:
-      regular: "普通模式"
+      regular: "比分模式"
       lockout: "封锁模式"
       complete: "完全模式"
       hotswap: "轮换模式"

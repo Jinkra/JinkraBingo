@@ -22,8 +22,15 @@ public record BingoSettings(
     int hotswapGoal,
     boolean expireHotswapTasks,
     int completeGoal,
-    boolean differentCardPerTeam
+    boolean differentCardPerTeam,
+    int winScore,
+    int lineGoal
 ) {
+    /** 实际要连几条线，不超过卡片上的总线数。 */
+    public int effectiveLineGoal() {
+        return Math.min(this.lineGoal, this.size.size * 2 + 2);
+    }
+
     public boolean useCountdown() {
         return this.countdownType == BingoSettings.CountdownType.TIME_LIMIT || this.countdownType == BingoSettings.CountdownType.DURATION;
     }

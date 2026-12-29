@@ -123,6 +123,29 @@ public class AutoBingoCommand implements TabExecutor {
                 return this.setPlayerTeam(args[0], Arrays.copyOfRange(args, 1, args.length));
             }
         }).addUsage("<player_name> <team_name>").addTabCompletion(args -> args.length != 2 && args.length != 3 ? List.of() : List.of("")));
+        this.command.addSubCommand(new SubCommand("winscore", args -> {
+            BingoSettingsBuilder settings = this.getSettingsBuilder(args[0]);
+            if (settings == null) {
+                this.sendFailed("Invalid world/ session name: " + args[0], args[0]);
+                return false;
+            } else {
+                return this.setWinScore(settings, args[0], Arrays.copyOfRange(args, 1, args.length));
+            }
+        }).addUsage("<score>"));
+        this.command.addSubCommand(new SubCommand("linegoal", args -> {
+            BingoSettingsBuilder settings = this.getSettingsBuilder(args[0]);
+            if (settings == null) {
+                this.sendFailed("Invalid world/ session name: " + args[0], args[0]);
+                return false;
+            } else if (args.length < 2 || !args[1].matches("[1-9]|1[0-2]")) {
+                this.sendFailed("连线数要填 1 到 12 的整数", args[0]);
+                return false;
+            } else {
+                settings.lineGoal(Integer.parseInt(args[1]));
+                this.sendSuccess("连线数已设为 " + args[1], args[0]);
+                return true;
+            }
+        }).addUsage("<lines>"));
         this.command.addSubCommand(new SubCommand("teamsize", args -> {
             BingoSettingsBuilder settings = this.getSettingsBuilder(args[0]);
             if (settings == null) {
@@ -140,9 +163,9 @@ public class AutoBingoCommand implements TabExecutor {
             } else {
                 return this.setGamemode(settings, args[0], Arrays.copyOfRange(args, 1, args.length));
             }
-        }).addUsage("<regular | lockout | complete | hotswap> [3 | 5]").addTabCompletion(args -> {
+        }).addUsage("<regular | line | lockout | complete | hotswap> [3 | 5]").addTabCompletion(args -> {
             return switch (args.length) {
-                case 2 -> List.of("regular", "lockout", "complete", "hotswap");
+                case 2 -> List.of("regular", "line", "lockout", "complete", "hotswap");
                 case 3 -> List.of("3", "5");
                 default -> List.of();
             };
@@ -485,6 +508,17 @@ public class AutoBingoCommand implements TabExecutor {
                 return true;
             }
         }
+    }
+
+    public boolean setWinScore(BingoSettingsBuilder settings, String worldName, String[] extraArguments) {
+        if (extraArguments.length == 0 || !extraArguments[0].matches("[1-9]\\d{0,2}")) {
+            this.sendFailed("目标分数要填 1 到 999 的整数", worldName);
+            return false;
+        }
+
+        settings.winScore(Integer.parseInt(extraArguments[0]));
+        this.sendSuccess("目标分数已设为 " + extraArguments[0], worldName);
+        return true;
     }
 
     public boolean setHotswapGoal(BingoSettingsBuilder settings, String worldName, String[] extraArguments) {

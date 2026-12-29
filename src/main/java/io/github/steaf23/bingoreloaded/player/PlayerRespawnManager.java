@@ -15,13 +15,13 @@ public class PlayerRespawnManager {
 
     public PlayerRespawnManager(Plugin plugin, int respawnPeriodSeconds) {
         this.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            for (UUID p : this.deadPlayers.keySet()) {
-                PlayerRespawnManager.DeadPlayer player = this.deadPlayers.get(p);
-                if (System.currentTimeMillis() > player.deathTime + (long)respawnPeriodSeconds * 1000L) {
-                    this.deadPlayers.remove(p);
-                }
-            }
+            this.deadPlayers.values().removeIf(player -> System.currentTimeMillis() > player.deathTime + (long)respawnPeriodSeconds * 1000L);
         }, 0L, 20L);
+    }
+
+    public void stop() {
+        this.task.cancel();
+        this.deadPlayers.clear();
     }
 
     public void addPlayer(UUID playerId, Location deathLocation) {

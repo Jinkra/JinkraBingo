@@ -15,7 +15,12 @@ public class MenuItemGroup {
         for (ItemTemplate item : new ArrayList<>(this.items)) {
             if (item.getSlot() == clickedSlot) {
                 item.useItem(new MenuAction.ActionArguments(menu, player, clickType));
-                event.getInventory().setItem(item.getSlot(), item.buildItem());
+                // 点击时菜单可能已经换上新按钮，别把旧的放回去
+                if (this.items.contains(item)) {
+                    event.getInventory().setItem(item.getSlot(), item.buildItem());
+                }
+
+                return true;
             }
         }
 

@@ -10,7 +10,6 @@ import io.github.steaf23.bingoreloaded.gameloop.BingoSession;
 import io.github.steaf23.bingoreloaded.gameloop.GameManager;
 import io.github.steaf23.bingoreloaded.gameloop.phase.BingoGame;
 import io.github.steaf23.bingoreloaded.gameloop.phase.PregameLobby;
-import io.github.steaf23.bingoreloaded.gui.inventory.AdminBingoMenu;
 import io.github.steaf23.bingoreloaded.gui.inventory.TeamEditorMenu;
 import io.github.steaf23.bingoreloaded.gui.inventory.TeamSelectionMenu;
 import io.github.steaf23.bingoreloaded.gui.inventory.VoteMenu;
@@ -19,12 +18,20 @@ import io.github.steaf23.bingoreloaded.player.BingoParticipant;
 import io.github.steaf23.bingoreloaded.player.BingoPlayer;
 import io.github.steaf23.bingoreloaded.settings.CustomKit;
 import io.github.steaf23.bingoreloaded.settings.PlayerKit;
+import io.github.steaf23.bingoreloaded.slatt.SlattAbout;
 import io.github.steaf23.bingoreloaded.slatt.SlattBroadcasters;
 import io.github.steaf23.bingoreloaded.slatt.SlattConsoleMenu;
+import io.github.steaf23.bingoreloaded.slatt.SlattLobby;
+import io.github.steaf23.bingoreloaded.slatt.SlattRefereeMenu;
+import io.github.steaf23.bingoreloaded.slatt.SlattReferees;
+import io.github.steaf23.bingoreloaded.slatt.SlattRules;
+import io.github.steaf23.bingoreloaded.slatt.SlattStandings;
+import io.github.steaf23.bingoreloaded.slatt.SlattUi;
 import io.github.steaf23.bingoreloaded.util.BingoPlayerSender;
 import io.github.steaf23.playerdisplay.PlayerDisplay;
 import io.github.steaf23.playerdisplay.inventory.MenuBoard;
 import io.github.steaf23.playerdisplay.util.ConsoleMessenger;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -32,9 +39,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.Bukkit;
-import org.bukkit.Location;
-import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -64,25 +68,36 @@ public class BingoCommand implements TabExecutor {
         }
 
         if (args.length == 2 && args[0].equals("reload")) {
+            if (!player.hasPermission("bingo.admin")) {
+                return false;
+            }
+
             return this.reloadCommand(args[1]);
         } else if (args.length < 1 || !args[0].equals("console")) {
             BingoSession session = this.gameManager.getSessionFromWorld(player.getWorld());
             if (session == null) {
                 return false;
             } else if (args.length == 0) {
-                if (player.hasPermission("bingo.admin")) {
-                    new AdminBingoMenu(this.menuBoard, session).open(player);
-                } else if (player.hasPermission("bingo.player")) {
-                    new TeamSelectionMenu(this.menuBoard, session).open(player);
-                }
-
+                this.openMain(player, session);
                 return true;
             } else {
                 String var7 = args[0];
                 switch (var7) {
+                    case "admin": {
+                        if (!SlattReferees.canReferee(player)) {
+                            player.sendMessage(SlattUi.text("只有 OP 和裁判成员能打开裁判面板。", SlattUi.BAD));
+                            return true;
+                        }
+
+                        new SlattRefereeMenu(this.menuBoard, session).open(player);
+                        break;
+                    }
+                    case "rules": {
+                        SlattRules.open(player, SlattStandings.settings(session));
+                        break;
+                    }
                     case "join": {
-                        TeamSelectionMenu menu = new TeamSelectionMenu(this.menuBoard, session);
-                        menu.open(player);
+                        TeamSelectionMenu.show(this.menuBoard, session, player);
                         break;
                     }
                     case "vote": {
@@ -104,21 +119,14 @@ public class BingoCommand implements TabExecutor {
                     case "leave":
                         BingoParticipant participantx = session.teamManager.getPlayerAsParticipant(player);
                         if (participantx != null) {
-                            String lobbyName = this.config.getOptionValue(BingoOptions.SLATT_LOBBY_WORLD);
-                            if (lobbyName != null) {
-                                World lobby = Bukkit.getWorld(lobbyName);
-                                if (lobby != null) {
-                                    player.teleport(new Location(lobby, -35.0, 142.0, -50.0));
-                                }
-                            }
-
-                            session.removeParticipant(participantx);
+                            session.withdraw(participantx);
+                            SlattLobby.send(player, SlattLobby.location(this.config));
                         }
                         break;
                     case "start":
-                        if (player.hasPermission("bingo.settings")) {
+                        if (SlattReferees.canReferee(player)) {
                             if (args.length > 1) {
-                                int seed = Integer.parseInt(args[1]);
+                                int seed = toInt(args[1], 0);
                                 session.settingsBuilder.cardSeed(seed);
                             }
 
@@ -127,12 +135,12 @@ public class BingoCommand implements TabExecutor {
                         }
                         break;
                     case "end":
-                        if (player.hasPermission("bingo.settings")) {
+                        if (SlattReferees.canReferee(player)) {
                             session.endGame();
                         }
                         break;
                     case "wait":
-                        if (player.hasPermission("bingo.settings")) {
+                        if (SlattReferees.canReferee(player)) {
                             session.pauseAutomaticStart();
                             BingoPlayerSender.sendMessage(Component.text("Toggled automatic starting timer"), player);
                         }
@@ -140,9 +148,7 @@ public class BingoCommand implements TabExecutor {
                     case "getcard":
                         if (session.isRunning()) {
                             if (session.teamManager.getPlayerAsParticipant(player) instanceof BingoPlayer bingoPlayer) {
-                                int cardSlot = session.settingsBuilder.view().kit().getCardSlot();
-                                BingoGame game = (BingoGame)session.phase();
-                                game.returnCardToPlayer(cardSlot, bingoPlayer, null);
+                                ((BingoGame)session.phase()).giveCard(bingoPlayer);
                             }
 
                             return true;
@@ -162,7 +168,7 @@ public class BingoCommand implements TabExecutor {
                         }
                         break;
                     case "deathmatch":
-                        if (!player.hasPermission("bingo.settings")) {
+                        if (!SlattReferees.canReferee(player)) {
                             return false;
                         }
 
@@ -233,7 +239,7 @@ public class BingoCommand implements TabExecutor {
                         new TeamEditorMenu(this.menuBoard).open(player);
                         break;
                     case "teams":
-                        if (!player.hasPermission("bingo.admin")) {
+                        if (!SlattReferees.canReferee(player)) {
                             return false;
                         }
 
@@ -262,13 +268,7 @@ public class BingoCommand implements TabExecutor {
                     case "hologram":
                         break;
                     case "about":
-                        player.sendMessage(
-                            Component.text("SLATT Bingo", NamedTextColor.GOLD)
-                                .append(Component.text(" v" + BingoReloaded.getInstance().getPluginMeta().getVersion(), NamedTextColor.GRAY))
-                        );
-                        player.sendMessage(Component.text("开发者: ", NamedTextColor.GRAY).append(Component.text("Jinkra", NamedTextColor.AQUA)));
-                        player.sendMessage(Component.text("卡组源: ", NamedTextColor.GRAY).append(Component.text("Happy", NamedTextColor.AQUA)));
-                        player.sendMessage(Component.text("联系: ", NamedTextColor.GRAY).append(Component.text("jinkra.slatt.cn", NamedTextColor.AQUA)));
+                        SlattAbout.send(player, session);
                         break;
                     default:
                         if (player.hasPermission("bingo.admin")) {
@@ -277,25 +277,37 @@ public class BingoCommand implements TabExecutor {
                                     player,
                                     NamedTextColor.RED,
                                     Component.text(
-                                        "/bingo [getcard | stats | start | end | join | vote | back | leave | deathmatch | creator | teams | kit | wait | teamedit | console | about]"
+                                        "/bingo [admin | rules | getcard | stats | start | end | join | vote | back | leave | deathmatch | creator | teams | kit | wait | teamedit | console | about]"
                                     )
                                 );
                         } else {
                             BingoMessage.COMMAND_USAGE
-                                .sendToAudience(
-                                    player, NamedTextColor.RED, Component.text("/bingo [getcard | stats | join | vote | back | leave | console | about]")
-                                );
+                                .sendToAudience(player, NamedTextColor.RED, Component.text("/bingo [" + String.join(" | ", playerCommands(player)) + "]"));
                         }
                 }
 
                 return true;
             }
-        } else if (!SlattBroadcasters.isBroadcaster(player.getUniqueId()) && !player.hasPermission("bingo.admin")) {
-            return false;
+        } else if (!SlattBroadcasters.canBroadcast(player)) {
+            player.sendMessage(SlattUi.text("只有 OP、裁判成员和直播成员能打开直播控制台。", SlattUi.BAD));
+            return true;
         } else {
             BingoSession consoleSession = this.gameManager.getSessionFromWorld(player.getWorld());
             new SlattConsoleMenu(this.menuBoard, consoleSession).open(player);
             return true;
+        }
+    }
+
+    /** /bingo：准备阶段选队，对局中看自己队伍的任务卡，直播成员打开控制台。 */
+    private void openMain(Player player, BingoSession session) {
+        if (SlattBroadcasters.isBroadcaster(player.getUniqueId())) {
+            new SlattConsoleMenu(this.menuBoard, session).open(player);
+        } else if (session.phase() instanceof PregameLobby) {
+            TeamSelectionMenu.show(this.menuBoard, session, player);
+        } else if (session.teamManager.getPlayerAsParticipant(player) instanceof BingoParticipant participant) {
+            participant.showCard(session.phase() instanceof BingoGame game ? game.getDeathMatchTask() : null);
+        } else {
+            player.sendMessage(SlattUi.text("你没有参加这一局，等下一局开始前再选队。", SlattUi.MUTED));
         }
     }
 
@@ -382,12 +394,26 @@ public class BingoCommand implements TabExecutor {
         }
     }
 
+    /** 普通玩家能用的子命令，直播成员和裁判成员多几个。 */
+    private static List<String> playerCommands(Player player) {
+        List<String> commands = new ArrayList<>(List.of("rules", "join", "vote", "getcard", "back", "leave", "stats", "about"));
+        if (SlattBroadcasters.canBroadcast(player)) {
+            commands.add("console");
+        }
+
+        if (SlattReferees.canReferee(player)) {
+            commands.addAll(List.of("admin", "start", "end", "wait", "deathmatch", "teams"));
+        }
+
+        return commands;
+    }
+
     @Nullable
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         if (sender instanceof Player player && !player.hasPermission("bingo.admin")) {
             if (args.length == 1) {
-                return List.of("join", "vote", "getcard", "back", "leave", "stats", "console", "about");
+                return playerCommands(player);
             }
 
             return List.of();
@@ -395,12 +421,15 @@ public class BingoCommand implements TabExecutor {
 
         if (args.length <= 1) {
             return List.of(
+                "admin",
+                "rules",
                 "join",
                 "vote",
                 "getcard",
                 "back",
                 "leave",
                 "stats",
+                "start",
                 "end",
                 "wait",
                 "kit",

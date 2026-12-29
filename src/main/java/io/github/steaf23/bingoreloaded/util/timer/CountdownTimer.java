@@ -25,6 +25,11 @@ public class CountdownTimer extends GameTimer {
         this.session = session;
     }
 
+    /** 加减剩余时间，最少留 1 秒。 */
+    public void addTime(int seconds) {
+        this.updateTime(Math.max(1L, this.getTime() + (long)seconds));
+    }
+
     public int getStartTime() {
         return this.startTime;
     }
@@ -64,7 +69,8 @@ public class CountdownTimer extends GameTimer {
 
     @Override
     public int getStartDelay() {
-        return 0;
+        // start() 已经报过起始秒数，隔一秒再减
+        return 20;
     }
 
     @Override

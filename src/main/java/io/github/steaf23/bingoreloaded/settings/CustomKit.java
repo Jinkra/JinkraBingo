@@ -1,5 +1,6 @@
 package io.github.steaf23.bingoreloaded.settings;
 
+import io.github.steaf23.bingoreloaded.slatt.SlattLockedItems;
 import io.github.steaf23.bingoreloaded.gui.inventory.item.SerializableItem;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +18,7 @@ public record CustomKit(Component name, PlayerKit slot, List<SerializableItem> i
             if (itemStack != null) {
                 if (PlayerKit.CARD_ITEM.isCompareKeyEqual(itemStack)) {
                     cardSlot = slot;
-                } else {
+                } else if (!SlattLockedItems.isLocked(itemStack)) {
                     items.add(new SerializableItem(slot, itemStack));
                 }
             }

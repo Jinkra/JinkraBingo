@@ -1,5 +1,6 @@
 package io.github.steaf23.bingoreloaded.tasks;
 
+import io.github.steaf23.bingoreloaded.player.team.BingoTeam;
 import io.github.steaf23.bingoreloaded.data.BingoMessage;
 import io.github.steaf23.bingoreloaded.gui.inventory.item.TaskItemAction;
 import io.github.steaf23.bingoreloaded.player.BingoParticipant;
@@ -28,6 +29,8 @@ import org.bukkit.persistence.PersistentDataType;
 
 public class GameTask {
     private BingoParticipant completedBy;
+    /** 完成那一刻的队伍；完成者之后离队，这里也不变。 */
+    private BingoTeam completedTeam;
     public long completedAt;
     private boolean voided;
     public final GameTask.TaskType type;
@@ -79,9 +82,7 @@ public class GameTask {
     }
 
     public void setVoided(boolean value) {
-        if (!this.isCompleted()) {
-            this.voided = value;
-        }
+        this.voided = value;
     }
 
     public boolean isVoided() {
@@ -101,14 +102,14 @@ public class GameTask {
             item.setLore(addedDesc);
             item.setGlowing(true);
         } else if (this.isCompleted()) {
-            Material completeMaterial = Material.BARRIER;
+            Material completeMaterial = Material.LIME_STAINED_GLASS_PANE;
             String timeString = GameTimer.getTimeAsString(this.completedAt);
             Component[] desc = BingoMessage.COMPLETED_LORE
                 .asMultiline(
                     NamedTextColor.DARK_PURPLE,
                     this.completedBy
                         .getDisplayName()
-                        .color(this.completedBy.getTeam().getColor())
+                        .color(this.completedTeam == null ? NamedTextColor.WHITE : this.completedTeam.getColor())
                         .decorate(TextDecoration.BOLD)
                         .decorate(TextDecoration.ITALIC),
                     ((TextComponent)Component.text(timeString).color(NamedTextColor.GOLD)).decorate(TextDecoration.ITALIC)
@@ -177,11 +178,19 @@ public class GameTask {
     public boolean complete(BingoParticipant participant, long gameTime) {
         if (!this.isCompleted() && !this.isVoided()) {
             this.completedBy = participant;
+            this.completedTeam = participant.getTeam();
             this.completedAt = gameTime;
             return true;
         } else {
             return false;
         }
+    }
+
+    /** 撤销完成。 */
+    public void reset() {
+        this.completedBy = null;
+        this.completedTeam = null;
+        this.completedAt = -1L;
     }
 
     public GameTask copy() {
@@ -190,6 +199,14 @@ public class GameTask {
 
     public Optional<BingoParticipant> getCompletedBy() {
         return Optional.ofNullable(this.completedBy);
+    }
+
+    public Optional<BingoTeam> getCompletedTeam() {
+        return Optional.ofNullable(this.completedTeam);
+    }
+
+    public boolean isCompletedBy(BingoTeam team) {
+        return this.completedTeam != null && this.completedTeam.equals(team);
     }
 
     public Component getName() {

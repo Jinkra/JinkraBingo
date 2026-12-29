@@ -12,7 +12,7 @@ import org.jetbrains.annotations.NotNull;
 public interface Menu {
     Component INPUT_LEFT_CLICK = inputButtonText(Component.keybind("key.attack"));
     Component INPUT_RIGHT_CLICK = inputButtonText(Component.keybind("key.use"));
-    Component INPUT_SHIFT_CLICK = inputButtonText(Component.keybind("Hold Shift"));
+    Component INPUT_SHIFT_CLICK = inputButtonText(Component.text("按住 Shift"));
 
     MenuBoard getMenuBoard();
 

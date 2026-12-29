@@ -34,7 +34,7 @@ public class BingoTeam implements ForwardingAudience {
     }
 
     public Optional<TaskCard> getCard() {
-        return Optional.of(this.card);
+        return Optional.ofNullable(this.card);
     }
 
     public void setCard(TaskCard card) {
@@ -88,7 +88,6 @@ public class BingoTeam implements ForwardingAudience {
 
     public int getCompleteCount() {
         if (this.card == null) {
-            ConsoleMessenger.bug("Cannot get complete count of team " + this.getColoredName(), this);
             return 0;
         } else {
             return this.card.getCompleteCount(this);

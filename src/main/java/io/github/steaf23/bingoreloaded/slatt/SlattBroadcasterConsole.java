@@ -1,10 +1,9 @@
 package io.github.steaf23.bingoreloaded.slatt;
 
 import io.github.steaf23.playerdisplay.inventory.item.ItemTemplate;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.TextComponent;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -13,21 +12,25 @@ public final class SlattBroadcasterConsole {
     public static final String COMPARE_KEY = "slatt_broadcast_console";
     private static final int SLOT = 8;
     public static final ItemTemplate ITEM = new ItemTemplate(
-            8,
+            SLOT,
             Material.RECOVERY_COMPASS,
-            ((TextComponent)Component.text("SLATT·Bingo 直播控制台").color(NamedTextColor.LIGHT_PURPLE)).decorate(TextDecoration.BOLD),
-            Component.text("右键打开").color(NamedTextColor.GRAY),
-            Component.text("队伍信息 / 快捷传送 / 实时排行").color(NamedTextColor.DARK_GRAY),
-            Component.text("物品追踪 / 视角切换").color(NamedTextColor.DARK_GRAY)
+            SlattUi.brand("直播控制台"),
+            SlattUi.text("跟拍选手、实时排行、物品追踪", SlattUi.MUTED),
+            SlattUi.text("旁观模式下请用 /bingo console", SlattUi.MUTED),
+            SlattUi.hint("右键打开")
         )
-        .setCompareKey("slatt_broadcast_console");
+        .setCompareKey(COMPARE_KEY);
 
     private SlattBroadcasterConsole() {
     }
 
     public static void giveItem(Player player) {
         revokeItem(player);
-        player.getInventory().setItem(8, ITEM.buildItem());
+        ItemStack existing = player.getInventory().getItem(SLOT);
+        player.getInventory().setItem(SLOT, ITEM.buildItem());
+        if (existing != null && !existing.getType().isAir()) {
+            player.getInventory().addItem(existing).values().forEach(rest -> player.getWorld().dropItem(player.getLocation(), rest));
+        }
     }
 
     public static void revokeItem(Player player) {
@@ -40,9 +43,21 @@ public final class SlattBroadcasterConsole {
         }
     }
 
+    /** 旁观模式下点不了手里的物品，给一个能点的链接。 */
+    public static void sendOpenHint(Player player) {
+        player.sendMessage(
+            SlattUi.bold("[点这里打开直播控制台]", SlattUi.GOLD)
+                .clickEvent(ClickEvent.runCommand("/bingo console"))
+                .hoverEvent(HoverEvent.showText(SlattUi.text("/bingo console", SlattUi.TEXT)))
+        );
+    }
+
     public static void refreshFor(Player player) {
         if (SlattBroadcasters.isBroadcaster(player.getUniqueId())) {
             giveItem(player);
+            if (player.getGameMode() == GameMode.SPECTATOR) {
+                sendOpenHint(player);
+            }
         }
     }
 }

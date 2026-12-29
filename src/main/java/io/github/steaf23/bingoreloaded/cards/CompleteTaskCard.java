@@ -19,7 +19,7 @@ public class CompleteTaskCard extends TaskCard {
 
     @Override
     public boolean hasTeamWon(@NotNull BingoTeam team) {
-        return this.getCompleteCount(team) == Math.min(this.completeGoal, this.size.fullCardSize);
+        return this.getCompleteCount(team) >= Math.min(this.completeGoal, this.size.fullCardSize);
     }
 
     public CompleteTaskCard copy() {

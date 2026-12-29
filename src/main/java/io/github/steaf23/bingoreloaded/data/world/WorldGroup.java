@@ -30,21 +30,17 @@ public record WorldGroup(String worldName, UUID overworldId, UUID netherId, UUID
     }
 
     public boolean hasWorld(UUID uuid) {
-        return this.overworldId.equals(uuid) || this.netherId.equals(uuid) || this.endId.equals(uuid);
+        return uuid.equals(this.overworldId) || uuid.equals(this.netherId) || uuid.equals(this.endId);
     }
 
+    /** 停在死亡画面的人会从世界的玩家列表里消失，所以从在线玩家里找。 */
     public Set<Player> getPlayers() {
         Set<Player> players = new HashSet<>();
-        if (this.getOverworld() != null) {
-            players.addAll(this.getOverworld().getPlayers());
-        }
 
-        if (this.getNetherWorld() != null) {
-            players.addAll(this.getNetherWorld().getPlayers());
-        }
-
-        if (this.getEndWorld() != null) {
-            players.addAll(this.getEndWorld().getPlayers());
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (this.hasWorld(player.getWorld().getUID())) {
+                players.add(player);
+            }
         }
 
         return players;

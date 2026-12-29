@@ -36,6 +36,6 @@ public class HotswapGenericCardMenu extends GenericCardMenu implements HotswapCa
     @Override
     public ItemTemplate getItemFromTask(int taskIndex) {
         HotswapTaskHolder holder = this.taskHolders.get(taskIndex);
-        return holder.convertToItem();
+        return this.decorate(holder.getTask(), holder.convertToItem());
     }
 }

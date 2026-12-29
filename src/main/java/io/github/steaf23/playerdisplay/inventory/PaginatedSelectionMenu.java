@@ -28,13 +28,13 @@ public abstract class PaginatedSelectionMenu extends BasicMenu {
     private final ItemTemplate nextPageItem;
     private final ItemTemplate previousPageItem;
     protected static final ItemTemplate NEXT = new ItemTemplate(
-        8, 5, Material.STRUCTURE_VOID, PlayerDisplayTranslationKey.MENU_NEXT.translate().color(NamedTextColor.LIGHT_PURPLE).decorate(TextDecoration.BOLD)
+        8, 5, Material.SPECTRAL_ARROW, PlayerDisplayTranslationKey.MENU_NEXT.translate().color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD)
     );
     protected static final ItemTemplate PREVIOUS = new ItemTemplate(
-        0, 5, Material.BARRIER, PlayerDisplayTranslationKey.MENU_PREVIOUS.translate().color(NamedTextColor.LIGHT_PURPLE).decorate(TextDecoration.BOLD)
+        0, 5, Material.SPECTRAL_ARROW, PlayerDisplayTranslationKey.MENU_PREVIOUS.translate().color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD)
     );
     protected static final ItemTemplate CLOSE = new ItemTemplate(
-        4, 5, Material.REDSTONE, PlayerDisplayTranslationKey.MENU_SAVE_EXIT.translate().color(NamedTextColor.RED).decorate(TextDecoration.BOLD)
+        4, 5, Material.ARROW, PlayerDisplayTranslationKey.MENU_SAVE_EXIT.translate().color(NamedTextColor.RED).decorate(TextDecoration.BOLD)
     );
     protected static final ItemTemplate FILTER = new ItemTemplate(
         1, 5, Material.SPYGLASS, PlayerDisplayTranslationKey.MENU_FILTER.translate().color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD)
@@ -60,7 +60,7 @@ public abstract class PaginatedSelectionMenu extends BasicMenu {
             this.addAction(
                 this.filterItem,
                 args -> new UserInputMenu(
-                            board, Component.text("Filter by name"), this::applyFilter, this.keywordFilter.isBlank() ? "name" : this.keywordFilter
+                            board, Component.text("按名称筛选"), this::applyFilter, this.keywordFilter.isBlank() ? "name" : this.keywordFilter
                         )
                         .open(args.player())
             );

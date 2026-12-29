@@ -149,6 +149,10 @@ public class HotswapTaskCard extends TaskCard {
         return this.taskHolders.stream().map(HotswapTaskHolder::getTask).toList();
     }
 
+    public List<HotswapTaskHolder> getTaskHolders() {
+        return this.taskHolders;
+    }
+
     public void updateTaskExpiration(long timeElapsed) {
         int idx = 0;
         int taskExpiredCount = 0;
@@ -187,9 +191,10 @@ public class HotswapTaskCard extends TaskCard {
                         this.progressTracker.removeTask(holder.getTask());
                     }
                 }
-
-                idx++;
             }
+
+            // 每一格都要数到，否则换新任务时会换错格子
+            idx++;
         }
 
         if (taskExpiredCount > 0) {
@@ -257,7 +262,7 @@ public class HotswapTaskCard extends TaskCard {
     public int getCompleteCount(@NotNull BingoTeam team) {
         return (int)this.completedTasks
             .stream()
-            .filter(task -> task.getCompletedBy().isPresent() && team.equals(task.getCompletedBy().get().getTeam()))
+            .filter(task -> task.isCompletedBy(team))
             .count();
     }
 

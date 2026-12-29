@@ -1,5 +1,6 @@
 package io.github.steaf23.bingoreloaded.player;
 
+import io.github.steaf23.bingoreloaded.gui.map.BingoCardMapRenderer;
 import io.github.steaf23.bingoreloaded.BingoReloaded;
 import io.github.steaf23.bingoreloaded.cards.TaskCard;
 import io.github.steaf23.bingoreloaded.data.BingoMessage;
@@ -118,11 +119,17 @@ public class BingoPlayer implements BingoParticipant {
             Player player = this.sessionPlayer().get();
             ItemTemplate cardItem = mapRenderer == null ? PlayerKit.CARD_ITEM : PlayerKit.CARD_ITEM_RENDERABLE;
             BingoReloaded.scheduleTask(task -> {
-                for (ItemStack itemStack : player.getInventory()) {
-                    if (cardItem.isCompareKeyEqual(itemStack)) {
-                        player.getInventory().remove(itemStack);
-                        break;
+                // 副手里的旧卡片也要收回，否则会多出一张
+                ItemStack[] contents = player.getInventory().getContents();
+
+                for (int i = 0; i < contents.length; i++) {
+                    if (cardItem.isCompareKeyEqual(contents[i])) {
+                        player.getInventory().setItem(i, null);
                     }
+                }
+
+                if (cardItem.isCompareKeyEqual(player.getItemOnCursor())) {
+                    player.setItemOnCursor(null);
                 }
 
                 ItemStack existingItem = player.getInventory().getItem(cardSlot);
@@ -135,14 +142,11 @@ public class BingoPlayer implements BingoParticipant {
                             ConsoleMessenger.bug("No valid map item found to render texture to.", this);
                             return meta;
                         } else {
-                            MapView view = Bukkit.createMap(player.getWorld());
-
-                            for (MapRenderer renderer : new ArrayList<>(view.getRenderers())) {
-                                view.removeRenderer(renderer);
-                            }
-
-                            view.addRenderer(mapRenderer);
-                            mapMeta.setMapView(view);
+                            mapMeta.setMapView(
+                                mapRenderer instanceof BingoCardMapRenderer cardRenderer
+                                    ? cardRenderer.sharedView(player.getWorld())
+                                    : BingoCardMapRenderer.createView(player.getWorld(), mapRenderer)
+                            );
                             return mapMeta;
                         }
                     });

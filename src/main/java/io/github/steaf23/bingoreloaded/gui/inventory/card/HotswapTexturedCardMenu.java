@@ -65,7 +65,7 @@ public class HotswapTexturedCardMenu extends TexturedCardMenu implements Hotswap
         for (int i = 0; i < this.tasks.size(); i++) {
             int rawSlot = this.getSlotForTask(i);
             if (this.tasks.get(i).isCompleted()) {
-                this.tasks.get(i).getCompletedBy().ifPresent(p -> completedSlots.put(rawSlot, p.getTeam().getColor()));
+                this.tasks.get(i).getCompletedTeam().ifPresent(t -> completedSlots.put(rawSlot, t.getColor()));
             }
         }
 

@@ -1,6 +1,7 @@
 package io.github.steaf23.bingoreloaded.gameloop.phase;
 
 import io.github.steaf23.bingoreloaded.BingoReloaded;
+import io.github.steaf23.bingoreloaded.cards.BingoTaskCard;
 import io.github.steaf23.bingoreloaded.cards.CardFactory;
 import io.github.steaf23.bingoreloaded.cards.LockoutTaskCard;
 import io.github.steaf23.bingoreloaded.cards.TaskCard;
@@ -35,9 +36,13 @@ import io.github.steaf23.bingoreloaded.settings.BingoSettings;
 import io.github.steaf23.bingoreloaded.settings.PlayerKit;
 import io.github.steaf23.bingoreloaded.slatt.SlattBroadcasters;
 import io.github.steaf23.bingoreloaded.slatt.SlattItemWatcher;
+import io.github.steaf23.bingoreloaded.slatt.SlattLockedItems;
+import io.github.steaf23.bingoreloaded.slatt.SlattRules;
 import io.github.steaf23.bingoreloaded.slatt.SlattScoring;
 import io.github.steaf23.bingoreloaded.slatt.SlattSpawns;
+import io.github.steaf23.bingoreloaded.slatt.SlattStandings;
 import io.github.steaf23.bingoreloaded.slatt.SlattTeams;
+import io.github.steaf23.bingoreloaded.slatt.SlattUi;
 import io.github.steaf23.bingoreloaded.tasks.GameTask;
 import io.github.steaf23.bingoreloaded.tasks.data.ItemTask;
 import io.github.steaf23.bingoreloaded.tasks.tracker.TaskProgressTracker;
@@ -48,12 +53,15 @@ import io.github.steaf23.bingoreloaded.util.timer.CountdownTimer;
 import io.github.steaf23.bingoreloaded.util.timer.CounterTimer;
 import io.github.steaf23.bingoreloaded.util.timer.GameTimer;
 import io.github.steaf23.playerdisplay.util.ConsoleMessenger;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
@@ -73,18 +81,23 @@ import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Biome;
+import org.bukkit.entity.AreaEffectCloud;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.entity.TNTPrimed;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.map.MapRenderer;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
@@ -102,6 +115,11 @@ public class BingoGame implements GamePhase {
     private GameTimer timer;
     private CountdownTimer startingTimer;
     private boolean gameStarted;
+    private boolean ended;
+    private boolean paused;
+    private long pausedAt;
+    private Location arenaCenter;
+    private final SlattItemWatcher itemWatcher = new SlattItemWatcher();
     private final ActionBarManager actionBarManager;
     private final SlattScoring scoring;
     private final Random slattDeathDropRandom = new Random();
@@ -109,6 +127,7 @@ public class BingoGame implements GamePhase {
     private GameTask deathMatchTask;
     private BukkitTask itemWatcherTask;
     Map<BingoTeam, BingoCardMapRenderer> renderers = new HashMap<>();
+    private final Map<BingoTeam, Integer> announcedLines = new HashMap<>();
 
     public BingoGame(@NotNull BingoSession session, @NotNull BingoSettings settings, @NotNull BingoConfigurationData config) {
         this.session = session;
@@ -120,8 +139,9 @@ public class BingoGame implements GamePhase {
         this.progressTracker = new TaskProgressTracker(this);
         this.respawnManager = new PlayerRespawnManager(BingoReloaded.getInstance(), config.getOptionValue(BingoOptions.TELEPORT_AFTER_DEATH_PERIOD));
         this.playerSpawnPoints = new HashMap<>();
-        this.scoring = new SlattScoring(config.getOptionValue(BingoOptions.SLATT_WIN_SCORE));
-        session.setScoring(this.scoring);
+        this.scoring = new SlattScoring(settings.winScore());
+        // 只有比分模式用积分制，其他模式要显示完成数
+        session.setScoring(this.usesPointScoring() ? this.scoring : null);
     }
 
     private boolean usesPointScoring() {
@@ -159,12 +179,12 @@ public class BingoGame implements GamePhase {
             Set<TaskCard> uniqueCards = CardFactory.generateCardsForGame(
                 this, this.session.getMenuBoard(), useAdvancements, !this.config.getOptionValue(BingoOptions.DISABLE_STATISTICS), displayMode
             );
-            if (this.scoring != null) {
-                for (BingoTeam team : this.getTeamManager().getActiveTeams().getTeams()) {
-                    Optional<TaskCard> card = team.getCard();
-                    if (card.isPresent() && card.get().getMenu() instanceof GenericCardMenu genericMenu) {
-                        genericMenu.setSlattContext(this.scoring, this.session);
-                    }
+            // 锁定和轮换模式所有队伍共用一张卡
+            boolean ownCard = this.settings.mode() != BingoGamemode.LOCKOUT && this.settings.mode() != BingoGamemode.HOTSWAP;
+
+            for (BingoTeam team : this.getTeamManager().getActiveTeams().getTeams()) {
+                if (team.getCard().orElse(null) instanceof TaskCard card && card.getMenu() instanceof GenericCardMenu genericMenu) {
+                    genericMenu.setSlattContext(this.session, ownCard ? team : null);
                 }
             }
 
@@ -176,12 +196,7 @@ public class BingoGame implements GamePhase {
                             Optional<TaskCard> cardx = t.getCard();
                             cardx.ifPresentOrElse(
                                 c -> {
-                                    BingoCardMapRenderer renderer = new BingoCardMapRenderer(BingoReloaded.getInstance(), c, t);
-                                    if (this.scoring != null) {
-                                        renderer.setSlattContext(this.scoring);
-                                    }
-
-                                    this.renderers.put(t, renderer);
+                                    this.renderers.put(t, new BingoCardMapRenderer(BingoReloaded.getInstance(), this, c, t));
                                 },
                                 () -> ConsoleMessenger.bug(
                                         "Could not generate card for team " + PlainTextComponentSerializer.plainText().serialize(t.getColoredName()), this
@@ -228,6 +243,7 @@ public class BingoGame implements GamePhase {
                     Player player = p.sessionPlayer().get();
                     p.giveKit(this.settings.kit());
                     this.returnCardToPlayer(this.settings.kit().getCardSlot(), p, this.renderers.get(p.getTeam()));
+                    SlattRules.give(player, this.settings);
                     player.setLevel(0);
                     player.setExp(0.0F);
                     player.setHealth(player.getMaxHealth());
@@ -237,6 +253,13 @@ public class BingoGame implements GamePhase {
                     this.session.removeParticipant(p);
                 }
             });
+
+            // 旁观的人和直播成员也要看到计分板
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                if (this.session.hasPlayer(player)) {
+                    this.scoreboard.addPlayer(player);
+                }
+            }
 
             for (TaskCard card : uniqueCards) {
                 card.getTasks().forEach(t -> this.getProgressTracker().startTrackingTask(t));
@@ -280,7 +303,11 @@ public class BingoGame implements GamePhase {
                         }
                     }
                 );
-            BingoReloaded.scheduleTask(task -> this.startingTimer.start(), 20L);
+            BingoReloaded.scheduleTask(task -> {
+                if (!this.ended) {
+                    this.startingTimer.start();
+                }
+            }, 20L);
             this.startItemWatcher();
             this.bringBroadcastersToArena();
         }
@@ -290,8 +317,11 @@ public class BingoGame implements GamePhase {
         if (this.session != null && this.session.getOverworld() != null) {
             for (UUID broadcasterId : SlattBroadcasters.all()) {
                 Player player = Bukkit.getPlayer(broadcasterId);
-                if (player != null && player.isOnline()) {
-                    player.teleport(this.session.getOverworld().getSpawnLocation());
+                if (player != null && player.isOnline() && this.session.hasPlayer(player)) {
+                    player.setGameMode(GameMode.SPECTATOR);
+                    Location center = this.arenaCenter != null ? this.arenaCenter : this.session.getOverworld().getSpawnLocation();
+                    player.teleport(center.clone().add(0.0, 25.0, 0.0));
+                    this.scoreboard.addPlayer(player);
                     player.sendMessage(Component.text("游戏已开始，已将你传送进竞技场。").color(NamedTextColor.GRAY));
                 }
             }
@@ -299,48 +329,62 @@ public class BingoGame implements GamePhase {
     }
 
     private void startItemWatcher() {
-        if (this.usesPointScoring()) {
-            this.itemWatcherTask = Bukkit.getScheduler()
-                .runTaskTimer(
-                    BingoReloaded.getInstance(),
-                    () -> {
-                        for (BingoTeam team : this.getTeamManager().getActiveTeams().getTeams()) {
-                            for (Material lost : SlattItemWatcher.syncTeam(team, this.scoring, this.getGameTime())) {
-                                this.announceItemLost(team, lost);
-                            }
+        this.itemWatcherTask = Bukkit.getScheduler()
+            .runTaskTimer(
+                BingoReloaded.getInstance(),
+                () -> {
+                    if (!this.isActive()) {
+                        return;
+                    }
 
-                            TaskCard card = team.getCard().orElse(null);
-                            if (card != null) {
-                                SlattScoring.LineAward award = this.scoring.awardNewLines(team, card);
-                                if (award.lineCount() > 0) {
-                                    this.announceLineBonus(team, award);
-                                }
+                    for (BingoParticipant participant : List.copyOf(this.getTeamManager().getParticipants())) {
+                        this.getProgressTracker().scanCarriedItems(participant);
+                        if (this.ended) {
+                            return;
+                        }
+                    }
 
-                                card.getMenu().updateTasks(card.getTasks());
-                            }
+                    if (!this.usesPointScoring()) {
+                        this.scoreboard.updateTeamScores();
+                        return;
+                    }
 
-                            if (this.scoring.hasReachedWinScore(team)) {
-                                this.session
-                                    .sendMessage(
-                                        Component.text()
-                                            .append(team.getColoredName())
-                                            .append(
-                                                ((TextComponent)Component.text(" 达到 " + this.scoring.getWinScore() + " 分，获得胜利！").color(NamedTextColor.GOLD))
-                                                    .decorate(TextDecoration.BOLD)
-                                            )
-                                            .build()
-                                    );
-                                this.bingo(team);
-                                return;
-                            }
+                    for (BingoTeam team : List.copyOf(this.getTeamManager().getActiveTeams().getTeams())) {
+                        for (Material lost : this.itemWatcher.syncTeam(team, this.scoring, this.getGameTime())) {
+                            this.announceItemLost(team, lost);
                         }
 
-                        this.scoreboard.updateTeamScores();
-                    },
-                    20L,
-                    20L
-                );
-        }
+                        TaskCard card = team.getCard().orElse(null);
+                        if (card != null) {
+                            SlattScoring.LineAward award = this.scoring.awardNewLines(team, card);
+                            if (award.lineCount() > 0) {
+                                this.announceLineBonus(team, award);
+                            }
+
+                            card.getMenu().updateTasks(card.getTasks());
+                        }
+
+                        if (this.scoring.hasReachedWinScore(team)) {
+                            this.session
+                                .sendMessage(
+                                    Component.text()
+                                        .append(team.getColoredName())
+                                        .append(
+                                            ((TextComponent)Component.text(" 达到 " + this.scoring.getWinScore() + " 分，获得胜利！").color(NamedTextColor.GOLD))
+                                                .decorate(TextDecoration.BOLD)
+                                        )
+                                        .build()
+                                );
+                            this.bingo(team);
+                            return;
+                        }
+                    }
+
+                    this.scoreboard.updateTeamScores();
+                },
+                20L,
+                20L
+            );
     }
 
     private void announceItemLost(BingoTeam team, Material material) {
@@ -357,7 +401,117 @@ public class BingoGame implements GamePhase {
         return this.gameStarted;
     }
 
+    /** 已经开打，并且没有暂停。 */
+    public boolean isActive() {
+        return this.gameStarted && !this.paused && !this.ended;
+    }
+
+    public boolean isPaused() {
+        return this.paused;
+    }
+
+    /** 暂停时计时停下，选手不能动、不会受伤，也不计分。 */
+    public void setPaused(boolean paused) {
+        if (!this.gameStarted || this.ended || this.paused == paused) {
+            return;
+        }
+
+        this.paused = paused;
+        if (paused) {
+            this.pausedAt = System.currentTimeMillis();
+            this.timer.stop();
+        } else {
+            this.itemWatcher.extendGrace(System.currentTimeMillis() - this.pausedAt);
+            this.timer.resume();
+        }
+
+        BingoPlayerSender.sendTitle(
+            paused ? SlattUi.bold("比赛暂停", SlattUi.GOLD) : SlattUi.bold("比赛继续", SlattUi.GOOD),
+            SlattUi.text(paused ? "请在原地等待裁判" : "", SlattUi.MUTED),
+            this.session
+        );
+        this.session.sendMessage(SlattUi.bold(paused ? "裁判暂停了比赛，计时已停。" : "比赛继续！", paused ? SlattUi.GOLD : SlattUi.GOOD));
+        Bukkit.getPluginManager().callEvent(new BingoPlaySoundEvent(this.session, paused ? Sound.BLOCK_NOTE_BLOCK_BASS : Sound.BLOCK_NOTE_BLOCK_PLING));
+        this.scoreboard.updateVisible();
+    }
+
+    /** 暂停期间不能行动的选手；旁观和直播成员不受限制。 */
+    public boolean isFrozen(Player player) {
+        return this.paused && !this.ended && this.teamManager.getPlayerAsParticipant(player) != null;
+    }
+
+    /** 裁判加减剩余时间，不限时的对局没有效果。 */
+    public void addTime(int seconds) {
+        if (this.gameStarted && !this.ended && this.timer instanceof CountdownTimer countdown) {
+            countdown.addTime(seconds);
+            this.session
+                .sendMessage(
+                    SlattUi.text("裁判把时间" + (seconds > 0 ? "增加" : "减少") + "了 " + Math.abs(seconds) / 60 + " 分钟，剩余 ", SlattUi.GOLD)
+                        .append(SlattUi.bold(GameTimer.getTimeAsString(this.getGameTime()), SlattUi.TEXT))
+                );
+        }
+    }
+
+    /** 裁判改分，只用于比分模式。达到目标分时，下一次每秒检查会判获胜。 */
+    public void adjustScore(BingoTeam team, int amount) {
+        if (this.gameStarted && !this.ended && this.usesPointScoring()) {
+            this.scoring.addPoints(team, amount);
+            this.session
+                .sendMessage(
+                    Component.text()
+                        .append(SlattUi.text("裁判改分：", SlattUi.GOLD))
+                        .append(team.getColoredName())
+                        .append(SlattUi.bold(" " + (amount > 0 ? "+" : "") + amount + " 分", amount > 0 ? SlattUi.GOOD : SlattUi.BAD))
+                        .append(SlattUi.text("，现在 " + this.scoring.getPoints(team) + " 分", SlattUi.TEXT))
+                        .build()
+                );
+            this.scoreboard.updateTeamScores();
+        }
+    }
+
+    /** 裁判判一支队伍完成任务，算在这队第一名在线队员头上。 */
+    public void judgeComplete(GameTask task, BingoTeam team) {
+        if (!this.gameStarted || this.ended || this.usesPointScoring() || team.outOfTheGame) {
+            return;
+        }
+
+        team.getMembers()
+            .stream()
+            .max(Comparator.comparing(p -> p.sessionPlayer().isPresent()))
+            .ifPresent(member -> {
+                this.session.sendMessage(SlattUi.text("裁判判定任务完成：", SlattUi.GOLD).append(team.getColoredName()));
+                this.progressTracker.completeTask(task, member);
+            });
+    }
+
+    public void judgeUndo(GameTask task, BingoTeam team) {
+        if (this.gameStarted && !this.ended && !this.usesPointScoring() && task.isCompletedBy(team)) {
+            task.reset();
+            this.progressTracker.startTrackingTask(task);
+            this.session
+                .sendMessage(
+                    Component.text()
+                        .append(SlattUi.text("裁判撤销了 ", SlattUi.GOLD))
+                        .append(team.getColoredName())
+                        .append(SlattUi.text(" 完成的 ", SlattUi.GOLD))
+                        .append(task.data.getName())
+                        .build()
+                );
+            this.scoreboard.updateTeamScores();
+        }
+    }
+
+    public boolean hasEnded() {
+        return this.ended;
+    }
+
     public void end(@Nullable BingoTeam winningTeam) {
+        if (this.ended) {
+            return;
+        }
+
+        this.ended = true;
+        this.respawnManager.stop();
         if (this.itemWatcherTask != null) {
             this.itemWatcherTask.cancel();
             this.itemWatcherTask = null;
@@ -419,6 +573,24 @@ public class BingoGame implements GamePhase {
         Bukkit.getPluginManager().callEvent(bonusSound);
     }
 
+    /** 连线模式要连好几条时，每连成一条通报一次。 */
+    private void announceNewLine(BingoTeam team) {
+        if (SlattStandings.lineCard(this.session, team) instanceof BingoTaskCard card) {
+            int lines = card.countLines(team);
+            Integer before = this.announcedLines.put(team, lines);
+            if (lines > (before == null ? 0 : before)) {
+                this.session
+                    .sendMessage(
+                        Component.text()
+                            .append(team.getColoredName())
+                            .append(SlattUi.bold(" 连成了 " + lines + " 条线，还差 " + (this.settings.effectiveLineGoal() - lines) + " 条获胜！", SlattUi.GOLD))
+                            .build()
+                    );
+                Bukkit.getPluginManager().callEvent(new BingoPlaySoundEvent(this.session, Sound.ENTITY_PLAYER_LEVELUP, 1.0F, 1.2F));
+            }
+        }
+    }
+
     private void announceLeaderboard() {
         this.session.sendMessage(((TextComponent)Component.text("——— 积分榜 ———").color(NamedTextColor.GOLD)).decorate(TextDecoration.BOLD));
         int rank = 1;
@@ -442,6 +614,10 @@ public class BingoGame implements GamePhase {
     }
 
     public void bingo(@NotNull BingoTeam team) {
+        if (this.ended) {
+            return;
+        }
+
         BingoMessage.BINGO.sendToAudience(this.session, team.getColoredName());
 
         for (BingoParticipant p : this.getTeamManager().getParticipants()) {
@@ -488,8 +664,18 @@ public class BingoGame implements GamePhase {
         if (!participant.sessionPlayer().isEmpty()) {
             participant.giveBingoCard(cardSlot, cardRenderer);
             participant.sessionPlayer().get().setGameMode(GameMode.SURVIVAL);
-            BingoReloaded.scheduleTask(task -> participant.giveEffects(this.settings.effects(), this.config.getOptionValue(BingoOptions.GRACE_PERIOD)), 20L);
+            BingoReloaded.scheduleTask(task -> {
+                if (!this.ended) {
+                    participant.giveEffects(this.settings.effects(), this.config.getOptionValue(BingoOptions.GRACE_PERIOD));
+                }
+            }, 20L);
         }
+    }
+
+    /** 补发任务卡和规则卡，不回血也不给无敌时间。 */
+    public void giveCard(BingoParticipant participant) {
+        participant.giveBingoCard(this.settings.kit().getCardSlot(), this.renderers.get(participant.getTeam()));
+        participant.sessionPlayer().ifPresent(player -> SlattRules.give(player, this.settings));
     }
 
     public void startDeathMatch(int seconds) {
@@ -500,6 +686,10 @@ public class BingoGame implements GamePhase {
     }
 
     private void startDeathMatchRecurse(int countdown) {
+        if (this.ended) {
+            return;
+        }
+
         if (countdown == 0) {
             this.deathMatchTask = new GameTask(new BingoCardData().getRandomItemTask(this.settings.card()), GameTask.TaskDisplayMode.NON_ITEMS_UNIQUE);
             BingoPlayerSender.sendTitle(
@@ -565,6 +755,11 @@ public class BingoGame implements GamePhase {
     }
 
     public static void removePlatform(Location platformLocation, int size) {
+        // 对局提前结束时，世界可能已经卸载
+        if (!platformLocation.isWorldLoaded()) {
+            return;
+        }
+
         for (int x = -size; x < size + 1; x++) {
             for (int z = -size; z < size + 1; z++) {
                 Location blockLoc = platformLocation.clone();
@@ -593,6 +788,7 @@ public class BingoGame implements GamePhase {
                 break;
             case TEAM:
                 Location gridCenter = this.getRandomSpawnLocation(world);
+                this.arenaCenter = gridCenter;
 
                 for (BingoTeam t : this.getTeamManager().getActiveTeams()) {
                     Location teamLocation = SlattSpawns.spawnFor(gridCenter, SlattTeams.indexOf(t.getIdentifier()));
@@ -637,8 +833,11 @@ public class BingoGame implements GamePhase {
             .subtract(new Vector(teleportMaxDistance, teleportMaxDistance, teleportMaxDistance));
         Location location = new Location(world, position.getX(), (double)world.getHighestBlockYAt(position.getBlockX(), position.getBlockZ()), position.getZ());
 
-        while (isOceanBiome(world.getBiome(location))) {
-            position = Vector.getRandom().multiply(teleportMaxDistance);
+        // 抽不到陆地也不能一直抽下去
+        for (int i = 0; i < 50 && isOceanBiome(world.getBiome(location)); i++) {
+            position = Vector.getRandom()
+                .multiply(teleportMaxDistance * 2)
+                .subtract(new Vector(teleportMaxDistance, teleportMaxDistance, teleportMaxDistance));
             location = new Location(
                 world, (double)position.getBlockX(), (double)world.getHighestBlockYAt(position.getBlockX(), position.getBlockZ()), (double)position.getBlockZ()
             );
@@ -723,16 +922,10 @@ public class BingoGame implements GamePhase {
                     this.scoreboard.updateTeamScores();
                     if (participant.getCard().isPresent() && participant.getCard().get().hasTeamWon(participant.getTeam())) {
                         this.bingo(participant.getTeam());
+                    } else if (participant.getCard().orElse(null) instanceof LockoutTaskCard lockoutCard && lockoutCard.isFinished()) {
+                        this.startDeathMatch(5);
                     } else {
-                        BingoTeam leadingTeam = this.teamManager.getActiveTeams().getLeadingTeam();
-                        if (leadingTeam != null) {
-                            Optional<TaskCard> card = this.teamManager.getActiveTeams().getLeadingTeam().getCard();
-                            if (card.orElse(null) instanceof LockoutTaskCard lockoutCard) {
-                                if (this.teamManager.getActiveTeams().getTotalCompleteCount() == lockoutCard.size.fullCardSize) {
-                                    this.startDeathMatch(5);
-                                }
-                            }
-                        }
+                        this.announceNewLine(team);
                     }
                 }
             }
@@ -758,11 +951,11 @@ public class BingoGame implements GamePhase {
                 if (event.getItem() != null && !event.getItem().getType().isAir()) {
                     if (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK) {
                         if (PlayerKit.WAND_ITEM.isCompareKeyEqual(event.getItem())) {
-                            if (!this.gameStarted) {
+                            event.setCancelled(true);
+                            if (!this.isActive()) {
                                 return;
                             }
 
-                            event.setCancelled(true);
                             ((BingoPlayer)participant)
                                 .useGoUpWand(
                                     event.getItem(),
@@ -774,6 +967,8 @@ public class BingoGame implements GamePhase {
                         } else if (PlayerKit.CARD_ITEM.isCompareKeyEqual(event.getItem())) {
                             event.setCancelled(true);
                             participant.showCard(this.deathMatchTask);
+                        } else if (this.isFrozen(event.getPlayer())) {
+                            event.setCancelled(true);
                         }
                     }
                 }
@@ -782,13 +977,21 @@ public class BingoGame implements GamePhase {
     }
 
     public void handleEntityDamage(EntityDamageEvent event) {
+        if (this.paused
+            && (event.getEntity() instanceof Player victim && this.isFrozen(victim)
+                || event instanceof EntityDamageByEntityEvent hit && playerBehind(hit.getDamager()) instanceof Player attacker && this.isFrozen(attacker))) {
+            event.setCancelled(true);
+            return;
+        }
+
         if (event.getEntity() instanceof Player p) {
             BingoParticipant participant = this.getTeamManager().getPlayerAsParticipant(p);
             if (participant != null && !participant.sessionPlayer().isEmpty()) {
                 if (this.getTeamManager().getParticipants().contains(participant)) {
                     if (this.config.getOptionValue(BingoOptions.SLATT_PREVENT_FRIENDLY_FIRE)
                         && event instanceof EntityDamageByEntityEvent damageByEntity
-                        && damageByEntity.getDamager() instanceof Player damager) {
+                        && playerBehind(damageByEntity.getDamager()) instanceof Player damager
+                        && damager != p) {
                         BingoParticipant damagerParticipant = this.getTeamManager().getPlayerAsParticipant(damager);
                         if (damagerParticipant != null && participant.getTeam() != null && participant.getTeam() == damagerParticipant.getTeam()) {
                             event.setCancelled(true);
@@ -806,6 +1009,20 @@ public class BingoGame implements GamePhase {
         }
     }
 
+    /** 弓箭、三叉戟、药水等要算到射出的人头上。 */
+    @Nullable
+    private static Player playerBehind(Entity damager) {
+        if (damager instanceof Player player) {
+            return player;
+        } else if (damager instanceof Projectile projectile && projectile.getShooter() instanceof Player player) {
+            return player;
+        } else if (damager instanceof AreaEffectCloud cloud && cloud.getSource() instanceof Player player) {
+            return player;
+        } else {
+            return damager instanceof TNTPrimed tnt && tnt.getSource() instanceof Player player ? player : null;
+        }
+    }
+
     public void handlePlayerDeath(PlayerDeathEvent event) {
         BingoParticipant participant = this.getTeamManager().getPlayerAsParticipant(event.getEntity());
         if (participant != null && !participant.sessionPlayer().isEmpty()) {
@@ -813,15 +1030,7 @@ public class BingoGame implements GamePhase {
                 event.setKeepInventory(true);
                 event.getDrops().clear();
             } else {
-                List<ItemStack> drops = event.getDrops();
-                if (!drops.isEmpty()) {
-                    Collections.shuffle(drops, this.slattDeathDropRandom);
-                    int dropCount = Math.min(drops.size(), 1 + this.slattDeathDropRandom.nextInt(2));
-
-                    for (int i = dropCount; i < drops.size(); i++) {
-                        drops.get(i).setAmount(0);
-                    }
-                }
+                this.dropRandomSlots(event);
             }
 
             Location deathCoords = event.getEntity().getLocation();
@@ -840,16 +1049,109 @@ public class BingoGame implements GamePhase {
         }
     }
 
+    /** 死亡时随机掉背包里 1～2 格，其余都留着。任务卡、规则卡和法杖不会掉。 */
+    private void dropRandomSlots(PlayerDeathEvent event) {
+        Player player = event.getEntity();
+        PlayerInventory inventory = player.getInventory();
+        // 鼠标上拿着的先放回背包，免得跟着界面一起掉
+        ItemStack cursor = player.getItemOnCursor();
+        event.setKeepInventory(true);
+        event.getDrops().clear();
+        if (!cursor.isEmpty()) {
+            player.setItemOnCursor(null);
+            event.getDrops().addAll(inventory.addItem(cursor).values());
+        }
+
+        List<Integer> slots = new ArrayList<>();
+
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (stack != null && !stack.isEmpty() && !SlattLockedItems.isLocked(stack) && !PlayerKit.WAND_ITEM.isCompareKeyEqual(stack)) {
+                slots.add(slot);
+            }
+        }
+
+        Collections.shuffle(slots, this.slattDeathDropRandom);
+        List<Component> names = new ArrayList<>();
+
+        for (int slot : slots.subList(0, Math.min(slots.size(), 1 + this.slattDeathDropRandom.nextInt(2)))) {
+            ItemStack stack = inventory.getItem(slot);
+            event.getDrops().add(stack.clone());
+            inventory.setItem(slot, null);
+            names.add(Component.translatable(stack.translationKey(), SlattUi.TEXT).append(SlattUi.text(" ×" + stack.getAmount(), SlattUi.TEXT)));
+        }
+
+        if (!names.isEmpty()) {
+            player.sendMessage(
+                SlattUi.text("死亡掉落：", SlattUi.BAD)
+                    .append(Component.join(JoinConfiguration.separator(SlattUi.text("、", SlattUi.MUTED)), names))
+                    .append(SlattUi.text("，其余物品都还在。", SlattUi.MUTED))
+            );
+        }
+    }
+
+    /** 缺了任务卡或规则卡就补上，都在就不动，免得打乱背包。 */
+    private void restoreCards(BingoPlayer participant) {
+        participant.sessionPlayer().ifPresent(player -> {
+            ItemStack[] contents = player.getInventory().getContents();
+            if (Arrays.stream(contents).noneMatch(PlayerKit.CARD_ITEM::isCompareKeyEqual) || Arrays.stream(contents).noneMatch(SlattRules::isRules)) {
+                this.giveCard(participant);
+            }
+        });
+    }
+
+    /** 中途加入：发套件和卡片，送到队伍的出生点。 */
+    public boolean joinLate(Player player, BingoTeam team) {
+        if (this.ended || team.outOfTheGame || this.teamManager.getPlayerAsParticipant(player) != null) {
+            return false;
+        }
+
+        BingoPlayer participant = new BingoPlayer(player, this.session);
+        Location spawn = team.getMembers()
+            .stream()
+            .map(member -> this.playerSpawnPoints.get(member.getId()))
+            .filter(Objects::nonNull)
+            .findFirst()
+            .orElse(this.session.getOverworld().getSpawnLocation());
+        if (!this.teamManager.addMemberToTeam(participant, team.getIdentifier())) {
+            return false;
+        }
+
+        if (player.isDead()) {
+            player.spigot().respawn();
+        }
+
+        // 开局的玻璃平台可能已经撤掉，落在地面上
+        Location ground = spawn.clone();
+        ground.setY(ground.getWorld().getHighestBlockYAt(ground) + 1.0);
+        player.teleport(ground, TeleportCause.PLUGIN);
+        player.setRespawnLocation(spawn, true);
+        this.playerSpawnPoints.put(player.getUniqueId(), spawn);
+        participant.giveKit(this.settings.kit());
+        this.returnCardToPlayer(this.settings.kit().getCardSlot(), participant, this.renderers.get(team));
+        SlattRules.give(player, this.settings);
+        player.setLevel(0);
+        player.setExp(0.0F);
+        player.setHealth(player.getMaxHealth());
+        player.setFoodLevel(20);
+        this.scoreboard.addPlayer(player);
+        this.session.sendMessage(
+            SlattUi.bold(player.getName(), team.getColor()).append(SlattUi.text(" 中途加入了", SlattUi.GOLD)).append(SlattUi.teamName(team))
+        );
+        return true;
+    }
+
     public void handlePlayerRespawn(PlayerRespawnEvent event) {
         BingoParticipant participant = this.getTeamManager().getPlayerAsParticipant(event.getPlayer());
         if (participant != null && !participant.sessionPlayer().isEmpty()) {
             if (participant instanceof BingoPlayer player) {
-                if (!this.settings.effects().contains(EffectOptionFlags.KEEP_INVENTORY)) {
-                    this.returnCardToPlayer(this.settings.kit().getCardSlot(), player, this.renderers.get(player.getTeam()));
-                    player.giveKit(this.settings.kit());
-                } else {
-                    player.giveEffects(this.settings.effects(), 0);
-                }
+                boolean keepInventory = this.settings.effects().contains(EffectOptionFlags.KEEP_INVENTORY);
+                BingoReloaded.scheduleTask(task -> {
+                    if (!this.ended && this.teamManager.getPlayerAsParticipant(event.getPlayer()) == player) {
+                        this.restoreCards(player);
+                        player.giveEffects(this.settings.effects(), keepInventory ? 0 : this.config.getOptionValue(BingoOptions.GRACE_PERIOD));
+                    }
+                }, 20L);
 
                 boolean correctRespawnPoint = !event.isBedSpawn() && !event.isAnchorSpawn() && event.getPlayer().getRespawnLocation() == null;
                 if (correctRespawnPoint && this.playerSpawnPoints.containsKey(player.getId())) {
@@ -864,7 +1166,6 @@ public class BingoGame implements GamePhase {
     public void handleCountdownFinished(CountdownTimerFinishedEvent event) {
         if (event.getSession().phase().equals(this)) {
             if (event.getTimer() == this.timer) {
-                BingoTeam leadingTeam = this.getTeamManager().getActiveTeams().getLeadingTeam();
                 if (this.usesPointScoring()) {
                     List<BingoTeam> ranked = this.scoring.sortedByPoints(this.getTeamManager().getActiveTeams());
                     ranked.removeIf(t -> t.getMembers().isEmpty());
@@ -880,6 +1181,7 @@ public class BingoGame implements GamePhase {
                     return;
                 }
 
+                BingoTeam leadingTeam = SlattStandings.ranked(this.session).stream().findFirst().orElse(null);
                 Set<BingoTeam> tiedTeams = new HashSet<>();
                 tiedTeams.add(leadingTeam);
                 if (leadingTeam == null) {
@@ -887,10 +1189,10 @@ public class BingoGame implements GamePhase {
                     return;
                 }
 
-                int leadingPoints = leadingTeam.getCompleteCount();
+                int leadingPoints = SlattStandings.score(this.session, leadingTeam);
 
                 for (BingoTeam team : this.getTeamManager().getActiveTeams()) {
-                    if (team.getCompleteCount() == leadingPoints) {
+                    if (!team.getMembers().isEmpty() && SlattStandings.score(this.session, team) == leadingPoints) {
                         tiedTeams.add(team);
                     } else {
                         team.outOfTheGame = true;
@@ -914,7 +1216,7 @@ public class BingoGame implements GamePhase {
     }
 
     public void handlePlayerMove(PlayerMoveEvent event) {
-        if (!this.gameStarted) {
+        if (!this.gameStarted || this.isFrozen(event.getPlayer())) {
             BingoParticipant participant = this.teamManager.getPlayerAsParticipant(event.getPlayer());
             if (participant != null) {
                 Location newLoc = event.getTo();
@@ -957,7 +1259,12 @@ public class BingoGame implements GamePhase {
     @Override
     public void handlePlayerJoinedSessionWorld(PlayerJoinedSessionWorldEvent event) {
         if (this.teamManager.getPlayerAsParticipant(event.getPlayer()) instanceof BingoPlayer player) {
-            player.giveEffects(this.settings.effects(), this.config.getOptionValue(BingoOptions.GRACE_PERIOD));
+            // 掉线回来：服务器可能强制改过游戏模式，卡片缺了也补上；死着的等复活时再处理
+            if (!event.getPlayer().isDead()) {
+                event.getPlayer().setGameMode(GameMode.SURVIVAL);
+                this.restoreCards(player);
+                player.giveEffects(this.settings.effects(), 5);
+            }
         }
     }
 

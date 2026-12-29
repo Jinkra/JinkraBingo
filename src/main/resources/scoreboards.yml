@@ -1,34 +1,46 @@
-version: 3.0.1
+version: 3.5.0
+
+# 每行最多用这些写法：
+# - MiniMessage 颜色标签、PlaceholderAPI 变量、下面列出的 {变量}
+# - {>} 后面的内容会贴着计分板右边框显示
+# - {divider} 是金色渐隐的横线
+# - 总共最多 15 行，放不下时多行变量会自动截短
 
 lobby:
-# Scoreboard variables:
-# - {status}: displays status of current game (like waiting for players or how many players joined the game)
-# - {gamemode}: selected gamemode
-# - {card_size}: selected card size
-# - {kit}: selected kit
-# - {effects}: selected effects (multiline)
-# - {team_size}: selected maximum team size
-# - {duration}: selected duration (or ∞ if countdown mode is not enabled)
+# 可用变量：
+# - {status}：当前状态，例如等待玩家、几秒后开局；{player_count}：参赛人数和上限
+# - {gamemode} {card_size} {kit} {team_size} {duration}：当前设置；{mode}：不带颜色的模式名
+# - {goal}：获胜目标
+# - {effect_count}：效果数量；{effects}：效果名称（多行）；{effect_line}：效果一行，没有效果时是空行
+# - {teams}：各队人数（多行）
+# - {my_team}：自己的状态
 
-    title: "<bingo_translate:'branding.scoreboard_title'>"
+    title: "<gradient:#FFD54A:#FF6B4A><bold>✦ SLATT BINGO ✦</bold></gradient>"
     sidebar:
-        - " "
-        - "{status}"
-        - " "
-        - "<bold>Gamemode:</bold> {gamemode} {card_size}"
-        - "<bold>Kit:</bold> {kit}"
-        - "<bold>Effects:</bold> {effects}"
-        - "<bold>Team Size:</bold> {team_size}"
-        - "<bold>Time:</bold> {duration}"
+        - "{divider}"
+        - "{status}{>}{player_count}"
+        - "{divider}"
+        - "<#A1A1AA>模式{>}{mode} {card_size}"
+        - "<#A1A1AA>目标{>}{goal}"
+        - "<#A1A1AA>时间{>}{duration}"
+        - "<#A1A1AA>套件{>}{kit}"
+        - "{effect_line}"
+        - "{teams}"
+        - "{divider}"
+        - "{my_team}"
 
 game:
-# Scoreboard variables:
-# - {team_info}: displays currently playing teams and optionally team members if enough space is left (multiline)
-# - {win_goal}: amount of points required to win, set to "-----" for regular bingo.
+# 可用变量：
+# - {gamemode} {card_size}：本局模式和卡片大小；{time}：本局时间
+# - {team_info}：各队名次、分数和进度条（多行）
+# - {my_info}：自己的队伍和任务进度（两行，旁观者只有一行）
+# - {win_goal}：获胜目标
 
-    title: "<underlined><italic><bingo_translate:'menu.completed'>"
+    title: "<gradient:#FFD54A:#FF6B4A><bold>✦ SLATT BINGO ✦</bold></gradient>"
     sidebar:
-        - " "
+        - "{gamemode} {card_size}{>}{time}"
+        - "{divider}"
         - "{team_info}"
-        - " "
-        - "<bold>Goal:</bold> {win_goal}"
+        - "{divider}"
+        - "{my_info}"
+        - "<#A1A1AA>获胜</#A1A1AA>{>}{win_goal}"

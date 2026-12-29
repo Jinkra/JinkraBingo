@@ -91,7 +91,9 @@ public class DataUpdaterV1 {
                                 oldSettings.hotswapGoal(),
                                 true,
                                 oldSettings.size.fullCardSize,
-                                false
+                                false,
+                                20,
+                                1
                             )
                         );
                     }

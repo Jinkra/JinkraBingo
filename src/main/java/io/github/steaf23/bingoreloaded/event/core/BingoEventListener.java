@@ -94,7 +94,7 @@ public class BingoEventListener implements Listener {
         if (session != null) {
             session.handlePlayerDropItem(event);
             BingoGame game = session.isRunning() ? (BingoGame)session.phase() : null;
-            if (game != null && game.hasStarted()) {
+            if (game != null && game.isActive()) {
                 game.getProgressTracker().handlePlayerDroppedItem(event);
             }
         }
@@ -178,11 +178,11 @@ public class BingoEventListener implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void handlePlayerPickupItem(EntityPickupItemEvent event) {
         BingoSession session = this.getSession(event.getEntity().getWorld());
         BingoGame game = session != null && session.isRunning() ? (BingoGame)session.phase() : null;
-        if (game != null && game.hasStarted()) {
+        if (game != null && game.isActive()) {
             game.getProgressTracker().handlePlayerPickupItem(event);
         }
     }
@@ -191,7 +191,7 @@ public class BingoEventListener implements Listener {
     public void handleInventoryClicked(InventoryClickEvent event) {
         BingoSession session = this.getSession(event.getWhoClicked().getWorld());
         BingoGame game = session != null && session.isRunning() ? (BingoGame)session.phase() : null;
-        if (game != null && game.hasStarted()) {
+        if (game != null && game.isActive()) {
             game.getProgressTracker().handleInventoryClicked(event);
         }
     }
@@ -207,7 +207,7 @@ public class BingoEventListener implements Listener {
     }
 
     @EventHandler(
-        priority = EventPriority.HIGHEST
+        priority = EventPriority.HIGHEST, ignoreCancelled = true
     )
     public void handlePlayerTeleport(PlayerTeleportEvent event) {
         this.gameManager.handlePlayerTeleport(event);

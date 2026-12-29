@@ -70,7 +70,7 @@ public class BingoReloadedPlaceholderExpansion extends PlaceholderExpansion {
                     yield session == null ? Component.empty() : Component.text(sessionName);
                 }
                 case COUNT_SESSION_PLAYERS -> {
-                    String sessionName = params.replace(BingoReloadedPlaceholder.CREATED_SESSION.getName(), "");
+                    String sessionName = params.replace(BingoReloadedPlaceholder.COUNT_SESSION_PLAYERS.getName(), "");
                     BingoSession session = this.plugin.getGameManager().getSession(sessionName);
                     yield session == null ? Component.empty() : Component.text(session.teamManager.getParticipants().size());
                 }

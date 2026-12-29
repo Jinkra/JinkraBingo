@@ -13,17 +13,15 @@ public class SpinBoxButtonAction extends MenuAction {
     private Consumer<Integer> callback;
 
     public SpinBoxButtonAction(int minValue, int maxValue, int initialValue, @NotNull Consumer<Integer> callback) {
-        maxValue = Math.min(maxValue, 64);
         this.min = Math.clamp((long)minValue, 1, maxValue);
-        this.max = Math.clamp((long)maxValue, minValue, 64);
+        this.max = Math.clamp((long)maxValue, minValue, Integer.MAX_VALUE);
         this.value = Math.clamp((long)initialValue, this.min, this.max);
         this.callback = callback;
     }
 
     public SpinBoxButtonAction(int minValue, int maxValue, int initialValue) {
-        maxValue = Math.min(maxValue, 64);
         this.min = Math.clamp((long)minValue, 1, maxValue);
-        this.max = Math.clamp((long)maxValue, minValue, 64);
+        this.max = Math.clamp((long)maxValue, minValue, Integer.MAX_VALUE);
         this.value = Math.clamp((long)initialValue, this.min, this.max);
         this.callback = null;
     }
@@ -35,9 +33,9 @@ public class SpinBoxButtonAction extends MenuAction {
         item.addDescription(
             "input",
             10,
-            Menu.INPUT_LEFT_CLICK.append((Component)Component.text("increase")),
-            Menu.INPUT_RIGHT_CLICK.append((Component)Component.text("decrease")),
-            Menu.INPUT_SHIFT_CLICK.append((Component)Component.text("edit faster"))
+            Menu.INPUT_LEFT_CLICK.append((Component)Component.text("加 1")),
+            Menu.INPUT_RIGHT_CLICK.append((Component)Component.text("减 1")),
+            Menu.INPUT_SHIFT_CLICK.append((Component)Component.text("每次 10"))
         );
     }
 
@@ -65,7 +63,7 @@ public class SpinBoxButtonAction extends MenuAction {
     }
 
     public void setMax(int max) {
-        this.max = Math.clamp((long)max, this.min, 64);
+        this.max = Math.clamp((long)max, this.min, Integer.MAX_VALUE);
         int newValue = Math.clamp((long)this.value, this.min, this.max);
         if (newValue != this.value) {
             this.value = newValue;

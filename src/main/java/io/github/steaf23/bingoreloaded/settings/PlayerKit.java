@@ -1,5 +1,6 @@
 package io.github.steaf23.bingoreloaded.settings;
 
+import io.github.steaf23.bingoreloaded.slatt.SlattUi;
 import com.google.common.collect.ImmutableSet;
 import io.github.steaf23.bingoreloaded.data.BingoMessage;
 import io.github.steaf23.bingoreloaded.data.CustomKitData;
@@ -39,15 +40,17 @@ public enum PlayerKit {
         .setCompareKey("wand");
     public static final ItemTemplate CARD_ITEM_RENDERABLE = new ItemTemplate(
             Material.FILLED_MAP,
-            BingoMessage.CARD_ITEM_NAME.asPhrase().color(NamedTextColor.DARK_PURPLE).decorate(new TextDecoration[]{TextDecoration.BOLD, TextDecoration.ITALIC}),
-            BingoMessage.CARD_ITEM_DESC.asMultiline()
+            SlattUi.brand("✦ 任务卡"),
+            SlattUi.text("本局要收集的物品都在这里", SlattUi.MUTED),
+            SlattUi.hint("右键打开，或输入 /bingo")
         )
         .setGlowing(true)
         .setCompareKey("card");
     public static final ItemTemplate CARD_ITEM = new ItemTemplate(
             Material.FLOWER_BANNER_PATTERN,
-            BingoMessage.CARD_ITEM_NAME.asPhrase().color(NamedTextColor.DARK_PURPLE).decorate(new TextDecoration[]{TextDecoration.BOLD, TextDecoration.ITALIC}),
-            BingoMessage.CARD_ITEM_DESC.asMultiline()
+            SlattUi.brand("✦ 任务卡"),
+            SlattUi.text("本局要收集的物品都在这里", SlattUi.MUTED),
+            SlattUi.hint("右键打开，或输入 /bingo")
         )
         .setGlowing(true)
         .setCompareKey("card");
@@ -59,9 +62,10 @@ public enum PlayerKit {
         .setCompareKey("vote")
         .addEnchantment(Enchantment.VANISHING_CURSE, 1);
     public static final ItemTemplate TEAM_ITEM = new ItemTemplate(
-            Material.WHITE_GLAZED_TERRACOTTA,
-            BingoMessage.TEAM_ITEM_NAME.asPhrase().color(NamedTextColor.DARK_PURPLE).decorate(new TextDecoration[]{TextDecoration.BOLD, TextDecoration.ITALIC}),
-            BingoMessage.TEAM_ITEM_DESC.asMultiline()
+            Material.WHITE_BANNER,
+            SlattUi.brand("选择队伍"),
+            SlattUi.text("不选的话，开局时自动分配", SlattUi.MUTED),
+            SlattUi.hint("右键打开，或输入 /bingo")
         )
         .setCompareKey("team")
         .addEnchantment(Enchantment.VANISHING_CURSE, 1);

@@ -1,0 +1,19 @@
+package io.github.steaf23.bingoreloaded.data.config;
+
+import io.github.steaf23.bingoreloaded.data.core.DataStorage;
+import java.util.Optional;
+
+public class BooleanOption extends ConfigurationOption<Boolean> {
+    public BooleanOption(String configName) {
+        super(configName);
+    }
+
+    @Override
+    public Optional<Boolean> fromString(String value) {
+        return Optional.of(value.equals("true"));
+    }
+
+    public void toDataStorage(DataStorage storage, Boolean value) {
+        storage.setBoolean(this.getConfigName(), value);
+    }
+}

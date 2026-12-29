@@ -1,15 +1,4 @@
-.gradle
-.idea
-build
-.kotlin
-bin
-
-### VSCode ###
-.vscode
-
-### Claude Code ###
-.claude
-.claude.local.md
-
-### Cursor ###
-.cursor
+dist/
+.build/
+原版/
+说明.md

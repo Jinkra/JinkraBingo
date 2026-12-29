@@ -1,0 +1,43 @@
+name: BingoReloaded # the plugins name as it should appear in the plugin list /pl
+version: 3.1.0 # the plugin's version
+author: Steven
+main: io.github.steaf23.bingoreloaded.BingoReloaded
+api-version: 1.21.4
+
+softdepend: [PlaceholderAPI]
+depend: [packetevents]
+
+permissions:
+  bingo.admin:
+    description: 访问所有宾果管理命令和功能。
+    default: op
+    children:
+      bingo.settings: true # used for accessing all settings in ./bingo
+      bingo.manager: true # used to create and remove cards and item list in the card creator
+  bingo.player:
+    description: 玩家加入队伍并参与宾果游戏。
+    default: true
+
+commands:
+  autobingo:
+    permission: bingo.admin
+    description: 仅使用命令开始并管理宾果游戏。
+    permission-message: 你没有权限使用此命令！
+  bingo:
+    permission: bingo.player
+    description: 打开宾果菜单并开始或结束游戏。
+    permission-message: 你没有权限使用此命令！
+  bingoconfig:
+    permission: bingo.admin
+    description: 在游戏中读取和编辑配置选项。
+    permission-message: 你没有权限使用此命令！
+  btc:
+    permission: bingo.player
+    description: 切换游戏中的队伍聊天。
+    permission-message: 你没有权限使用此命令！
+  bingobot:
+    permission: bingo.admin
+    description: 创建测试玩家加入队伍并完成任务。
+  bingotest:
+    permission: bingo.admin
+    description: Test commands, for debugging only.

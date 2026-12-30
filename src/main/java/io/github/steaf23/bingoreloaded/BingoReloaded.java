@@ -209,7 +209,11 @@ public class BingoReloaded extends JavaPlugin {
             this.gameManager.onPluginDisable();
         }
 
-        HandlerList.unregisterAll(this.menuBoard);
+        if (this.menuBoard != null) {
+            HandlerList.unregisterAll(this.menuBoard);
+            this.menuBoard.shutdown();
+        }
+
         PlayerDisplay.disable();
     }
 

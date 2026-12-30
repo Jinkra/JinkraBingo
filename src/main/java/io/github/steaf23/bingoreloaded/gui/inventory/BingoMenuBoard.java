@@ -37,13 +37,6 @@ public class BingoMenuBoard extends MenuBoard {
         }
     }
 
-    @Override
-    public void closeAll(HumanEntity player) {
-        if (this.playerPredicate.apply(player)) {
-            super.closeAll(player);
-        }
-    }
-
     @EventHandler
     public void handlePlayerLeft(PlayerLeftSessionWorldEvent event) {
         if (this.activeMenus.containsKey(event.getPlayer().getUniqueId())) {

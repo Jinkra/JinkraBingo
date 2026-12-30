@@ -46,7 +46,8 @@ public final class SlattSkins {
             return null;
         }
 
-        PlayerProfile profile = Bukkit.createProfile(id, name);
+        // 玩家在线时 createProfile 给的是他身上那份资料，换过皮肤后可能是只读的，也不该改它，所以用副本
+        PlayerProfile profile = (PlayerProfile)Bukkit.createProfile(id, name).clone();
         profile.setProperty(skin);
         return profile;
     }
